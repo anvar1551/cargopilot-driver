@@ -13,6 +13,10 @@ export type NavigationTarget = {
   label: string;
   address: string;
   kind: "pickup" | "delivery" | "warehouse";
+  coordinates?: {
+    lat: number;
+    lng: number;
+  } | null;
 };
 
 type NavigationOrderLike = {
@@ -20,9 +24,29 @@ type NavigationOrderLike = {
   pickupAddress?: string | null;
   dropoffAddress?: string | null;
   lastExceptionReason?: string | null;
+  pickupLat?: number | null;
+  pickupLng?: number | null;
+  dropoffLat?: number | null;
+  dropoffLng?: number | null;
   currentWarehouse?: {
     name?: string | null;
     location?: string | null;
+    latitude?: number | null;
+    longitude?: number | null;
+    lat?: number | null;
+    lng?: number | null;
+  } | null;
+  senderAddressObj?: {
+    latitude?: number | null;
+    longitude?: number | null;
+    lat?: number | null;
+    lng?: number | null;
+  } | null;
+  receiverAddressObj?: {
+    latitude?: number | null;
+    longitude?: number | null;
+    lat?: number | null;
+    lng?: number | null;
   } | null;
 };
 
@@ -68,6 +92,46 @@ function encodeAddress(value: string) {
   return encodeURIComponent(value.trim());
 }
 
+function toFiniteNumber(value: unknown) {
+  const num = Number(value);
+  return Number.isFinite(num) ? num : null;
+}
+
+function normalizeCoordinates(latRaw: unknown, lngRaw: unknown) {
+  const lat = toFiniteNumber(latRaw);
+  const lng = toFiniteNumber(lngRaw);
+  if (lat == null || lng == null) return null;
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+  return { lat, lng };
+}
+
+function getPickupCoordinates(order: NavigationOrderLike) {
+  return (
+    normalizeCoordinates(order.pickupLat, order.pickupLng) ||
+    normalizeCoordinates(order.senderAddressObj?.latitude, order.senderAddressObj?.longitude) ||
+    normalizeCoordinates(order.senderAddressObj?.lat, order.senderAddressObj?.lng)
+  );
+}
+
+function getDropoffCoordinates(order: NavigationOrderLike) {
+  return (
+    normalizeCoordinates(order.dropoffLat, order.dropoffLng) ||
+    normalizeCoordinates(order.receiverAddressObj?.latitude, order.receiverAddressObj?.longitude) ||
+    normalizeCoordinates(order.receiverAddressObj?.lat, order.receiverAddressObj?.lng)
+  );
+}
+
+function getWarehouseCoordinates(order: NavigationOrderLike) {
+  return (
+    normalizeCoordinates(order.currentWarehouse?.latitude, order.currentWarehouse?.longitude) ||
+    normalizeCoordinates(order.currentWarehouse?.lat, order.currentWarehouse?.lng)
+  );
+}
+
+function formatCoordinates(coords: { lat: number; lng: number }) {
+  return `${coords.lat},${coords.lng}`;
+}
+
 function isPickupException(order: NavigationOrderLike) {
   return !!order.lastExceptionReason && PICKUP_REASON_CODES.has(order.lastExceptionReason);
 }
@@ -82,29 +146,35 @@ export function getOrderNavigationTarget(
   const warehouseLocation = String(order.currentWarehouse?.location ?? "").trim();
   const warehouseName = String(order.currentWarehouse?.name ?? "Warehouse").trim();
   const status = String(order.status ?? "").trim();
+  const pickupCoordinates = getPickupCoordinates(order);
+  const dropoffCoordinates = getDropoffCoordinates(order);
+  const warehouseCoordinates = getWarehouseCoordinates(order);
 
-  if (status === "at_warehouse" && warehouseLocation) {
+  if (status === "at_warehouse" && (warehouseLocation || warehouseCoordinates)) {
     return {
       kind: "warehouse",
       label: "warehouse",
-      address: warehouseLocation,
+      address: warehouseLocation || warehouseName,
+      coordinates: warehouseCoordinates,
     };
   }
 
-  if (status === "picked_up" && warehouseLocation) {
+  if (status === "picked_up" && (warehouseLocation || warehouseCoordinates)) {
     return {
       kind: "warehouse",
       label: "warehouse",
-      address: warehouseLocation,
+      address: warehouseLocation || warehouseName,
+      coordinates: warehouseCoordinates,
     };
   }
 
   if (status === "return_in_progress") {
-    if (warehouseLocation) {
+    if (warehouseLocation || warehouseCoordinates) {
       return {
         kind: "warehouse",
         label: "warehouse",
-        address: warehouseLocation,
+        address: warehouseLocation || warehouseName,
+        coordinates: warehouseCoordinates,
       };
     }
     if (pickup) {
@@ -112,45 +182,54 @@ export function getOrderNavigationTarget(
         kind: "pickup",
         label: "sender",
         address: pickup,
+        coordinates: pickupCoordinates,
       };
     }
   }
 
   if (status === "assigned" || status === "pickup_in_progress") {
-    if (!pickup) return null;
+    if (!pickup && !pickupCoordinates) return null;
     return {
       kind: "pickup",
       label: "pickupPoint",
-      address: pickup,
+      address: pickup || tFallbackLabel("pickup"),
+      coordinates: pickupCoordinates,
     };
   }
 
   if (status === "exception" && isPickupException(order)) {
-    if (!pickup) return null;
+    if (!pickup && !pickupCoordinates) return null;
     return {
       kind: "pickup",
       label: "pickupPoint",
-      address: pickup,
+      address: pickup || tFallbackLabel("pickup"),
+      coordinates: pickupCoordinates,
     };
   }
 
-  if (dropoff) {
+  if (dropoff || dropoffCoordinates) {
     return {
       kind: "delivery",
       label: "deliveryPoint",
-      address: dropoff,
+      address: dropoff || tFallbackLabel("delivery"),
+      coordinates: dropoffCoordinates,
     };
   }
 
-  if (pickup) {
+  if (pickup || pickupCoordinates) {
     return {
       kind: "pickup",
       label: "pickupPoint",
-      address: pickup,
+      address: pickup || tFallbackLabel("pickup"),
+      coordinates: pickupCoordinates,
     };
   }
 
   return null;
+}
+
+function tFallbackLabel(kind: "pickup" | "delivery") {
+  return kind === "pickup" ? "Pickup point" : "Dropoff point";
 }
 
 function buildNavigationUrls(
@@ -158,24 +237,48 @@ function buildNavigationUrls(
   target: NavigationTarget,
 ) {
   const encoded = encodeAddress(target.address);
-  const googleWeb = `https://www.google.com/maps/dir/?api=1&destination=${encoded}&travelmode=driving`;
-  const yandexWeb = `https://yandex.com/maps/?mode=routes&rtext=~${encoded}&rtt=auto`;
-  const wazeWeb = `https://www.waze.com/ul?q=${encoded}&navigate=yes`;
-  const appleWeb = `http://maps.apple.com/?daddr=${encoded}&dirflg=d`;
+  const coords = target.coordinates ? formatCoordinates(target.coordinates) : null;
+  const encodedCoords = coords ? encodeURIComponent(coords) : null;
+
+  const destination = encodedCoords ?? encoded;
+  const googleWeb = `https://www.google.com/maps/dir/?api=1&destination=${destination}&travelmode=driving`;
+  const yandexWeb = coords
+    ? `https://yandex.com/maps/?mode=routes&rtext=~${destination}&rtt=auto`
+    : `https://yandex.com/maps/?mode=routes&rtext=~${encoded}&rtt=auto`;
+  const wazeWeb = coords
+    ? `https://www.waze.com/ul?ll=${destination}&navigate=yes`
+    : `https://www.waze.com/ul?q=${encoded}&navigate=yes`;
+  const appleWeb = coords
+    ? `http://maps.apple.com/?daddr=${destination}&dirflg=d`
+    : `http://maps.apple.com/?daddr=${encoded}&dirflg=d`;
 
   switch (app) {
     case "google":
-      return [`comgooglemaps://?daddr=${encoded}&directionsmode=driving`, googleWeb];
+      return [
+        `comgooglemaps://?daddr=${destination}&directionsmode=driving`,
+        googleWeb,
+      ];
     case "apple":
       return [appleWeb];
     case "yandex":
-      return [`yandexmaps://maps.yandex.com/?rtext=~${encoded}&rtt=auto`, yandexWeb];
+      return [
+        `yandexmaps://maps.yandex.com/?rtext=~${destination}&rtt=auto`,
+        yandexWeb,
+      ];
     case "waze":
-      return [`waze://?q=${encoded}&navigate=yes`, wazeWeb];
+      return [
+        coords
+          ? `waze://?ll=${destination}&navigate=yes`
+          : `waze://?q=${encoded}&navigate=yes`,
+        wazeWeb,
+      ];
     case "system":
     default:
       if (Platform.OS === "ios") {
         return [appleWeb, googleWeb];
+      }
+      if (coords) {
+        return [`geo:${coords}?q=${encoded}`, googleWeb];
       }
       return [`geo:0,0?q=${encoded}`, googleWeb];
   }

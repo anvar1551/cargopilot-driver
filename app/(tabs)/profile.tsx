@@ -16,7 +16,14 @@ import {
 
 import { useI18n } from "../../components/i18n/I18nProvider";
 import { type AppThemeMode, useAppTheme } from "../../components/theme/ThemeProvider";
-import { getUser, logout } from "../../lib/auth";
+import {
+  authenticateWithBiometrics,
+  canUseBiometricUnlock,
+  getUser,
+  isBiometricUnlockEnabled,
+  logout,
+  setBiometricUnlockEnabled,
+} from "../../lib/auth";
 import {
   setDriverLiveLocationEnabled,
   syncDriverLiveLocationEnabledWithServer,
@@ -50,6 +57,9 @@ export default function Profile() {
   const [user, setUser] = React.useState<any>(null);
   const [liveEnabled, setLiveEnabled] = React.useState(true);
   const [livePending, setLivePending] = React.useState(false);
+  const [biometricEnabled, setBiometricEnabled] = React.useState(false);
+  const [biometricAvailable, setBiometricAvailable] = React.useState(false);
+  const [biometricPending, setBiometricPending] = React.useState(false);
   const fadeAnim = React.useRef(new Animated.Value(0)).current;
   const refetchInterval = useAdaptiveRefetchInterval(180_000);
 
@@ -62,6 +72,12 @@ export default function Profile() {
   React.useEffect(() => {
     (async () => {
       setUser(await getUser());
+      const [enabled, available] = await Promise.all([
+        isBiometricUnlockEnabled(),
+        canUseBiometricUnlock(),
+      ]);
+      setBiometricEnabled(enabled);
+      setBiometricAvailable(available);
     })();
   }, []);
 
@@ -88,6 +104,35 @@ export default function Profile() {
       setLivePending(false);
     }
   }, []);
+
+  const onToggleBiometric = React.useCallback(
+    async (nextEnabled: boolean) => {
+      setBiometricPending(true);
+      try {
+        const available = await canUseBiometricUnlock();
+        setBiometricAvailable(available);
+
+        if (nextEnabled && !available) {
+          setBiometricEnabled(false);
+          return;
+        }
+
+        if (nextEnabled) {
+          const auth = await authenticateWithBiometrics(t("profile.biometricUnlockPrompt"));
+          if (!auth.success) {
+            setBiometricEnabled(false);
+            return;
+          }
+        }
+
+        await setBiometricUnlockEnabled(nextEnabled);
+        setBiometricEnabled(nextEnabled);
+      } finally {
+        setBiometricPending(false);
+      }
+    },
+    [t],
+  );
 
   const onLogout = async () => {
     await logout();
@@ -203,6 +248,22 @@ export default function Profile() {
             <Text style={[styles.liveHint, { color: palette.textMuted }]}>{t("profile.liveLocationHint")}</Text>
           </View>
           <Switch value={liveEnabled} onValueChange={onToggleLive} disabled={livePending} />
+        </View>
+
+        <View style={styles.liveRow}>
+          <View style={styles.liveLeft}>
+            <Text style={[styles.rowLabel, { color: palette.textMuted }]}>{t("profile.biometricUnlock")}</Text>
+            <Text style={[styles.liveHint, { color: palette.textMuted }]}>
+              {biometricAvailable
+                ? t("profile.biometricUnlockHint")
+                : t("profile.biometricUnlockUnavailable")}
+            </Text>
+          </View>
+          <Switch
+            value={biometricEnabled}
+            onValueChange={onToggleBiometric}
+            disabled={biometricPending || !biometricAvailable}
+          />
         </View>
       </View>
 

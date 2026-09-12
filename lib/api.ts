@@ -1,7 +1,7 @@
 import axios from "axios";
 import Constants from "expo-constants";
 import { Platform } from "react-native";
-import { getToken, logout } from "./auth";
+import { getRefreshToken, getToken, logout, setAuthSession } from "./auth";
 
 function isLocalhostHost(hostname: string) {
   return hostname === "localhost" || hostname === "127.0.0.1";
@@ -21,7 +21,8 @@ function getExpoDevHostIp() {
 }
 
 function resolveApiBaseUrl() {
-  const envUrl = (process.env.EXPO_PUBLIC_API_URL?.trim() || "https://api.cargopilot-app.com").replace(
+  // Prefer local backend by default when env is missing.
+  const envUrl = (process.env.EXPO_PUBLIC_API_URL?.trim() || "http://localhost:4000").replace(
     /\/+$/,
     "",
   );
@@ -29,6 +30,11 @@ function resolveApiBaseUrl() {
   try {
     const parsed = new URL(envUrl);
     if (!isLocalhostHost(parsed.hostname)) return envUrl;
+
+    // Keep localhost as-is for web dev in browser.
+    if (Platform.OS === "web") {
+      return envUrl;
+    }
 
     const expoHostIp = getExpoDevHostIp();
     if (expoHostIp) {
@@ -53,6 +59,52 @@ export const api = axios.create({
   baseURL: BASE_URL,
   timeout: 15000,
 });
+
+const REFRESH_ENDPOINT = "/api/auth/refresh";
+let refreshPromise: Promise<string | null> | null = null;
+
+async function refreshAccessToken() {
+  if (refreshPromise) return refreshPromise;
+
+  refreshPromise = (async () => {
+    const refreshToken = await getRefreshToken();
+    if (!refreshToken) return null;
+
+    try {
+      const response = await api.post(
+        REFRESH_ENDPOINT,
+        { refreshToken },
+        {
+          headers: {
+            Authorization: undefined,
+          },
+        },
+      );
+
+      const nextToken = String(response?.data?.token ?? "").trim();
+      const nextRefreshToken = String(response?.data?.refreshToken ?? "").trim();
+      const user = response?.data?.user;
+
+      if (!nextToken || !nextRefreshToken) {
+        return null;
+      }
+
+      await setAuthSession({
+        token: nextToken,
+        refreshToken: nextRefreshToken,
+        user: user ?? undefined,
+      });
+
+      return nextToken;
+    } catch {
+      return null;
+    } finally {
+      refreshPromise = null;
+    }
+  })();
+
+  return refreshPromise;
+}
 
 export function formatApiError(error: any) {
   const status = Number(error?.response?.status ?? 0);
@@ -123,10 +175,23 @@ api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const status = error?.response?.status;
-    const reqUrl = String(error?.config?.url ?? "");
+    const config = error?.config ?? {};
+    const reqUrl = String(config?.url ?? "");
     const isLoginCall = reqUrl.includes("/api/auth/login");
+    const isRefreshCall = reqUrl.includes(REFRESH_ENDPOINT);
+    const wasRetried = Boolean((config as any)?._retry);
 
-    if (status === 401 && !isLoginCall) {
+    if (status === 401 && !isLoginCall && !isRefreshCall && !wasRetried) {
+      const nextToken = await refreshAccessToken();
+      if (nextToken) {
+        (config as any)._retry = true;
+        config.headers = config.headers || {};
+        config.headers.Authorization = `Bearer ${nextToken}`;
+        return api.request(config);
+      }
+    }
+
+    if (status === 401 && !isLoginCall && !isRefreshCall) {
       await logout();
       unauthorizedHandler?.();
     }

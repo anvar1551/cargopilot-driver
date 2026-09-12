@@ -66,14 +66,15 @@ export async function startDriverRealtime(queryClient: QueryClient) {
   if (connectingPromise) return connectingPromise;
 
   connectingPromise = (async () => {
-    const token = await getToken();
-    if (!token) return;
     const socketBaseUrl = resolveSocketBaseUrl();
 
     const next = io(socketBaseUrl, {
       path: process.env.EXPO_PUBLIC_SOCKET_IO_PATH?.trim() || "/socket.io",
       transports: ["polling", "websocket"],
-      auth: { token },
+      auth: async (cb) => {
+        const token = await getToken();
+        cb({ token: token ?? "" });
+      },
       reconnection: true,
       reconnectionAttempts: Infinity,
       reconnectionDelay: 1000,

@@ -12,8 +12,16 @@ import {
   View,
 } from "react-native";
 import { api, formatApiError } from "../../lib/api";
-import { getToken, setToken, setUser } from "../../lib/auth";
+import { getToken, setAuthSession } from "../../lib/auth";
 import { useI18n } from "../../components/i18n/I18nProvider";
+
+function canUseDriverApp(user: any) {
+  const permissionCodes = Array.isArray(user?.permissionCodes)
+    ? user.permissionCodes.map((value: unknown) => String(value ?? ""))
+    : [];
+
+  return permissionCodes.includes("drivers.telemetry");
+}
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -48,18 +56,18 @@ export default function LoginScreen() {
       });
 
       const token = res.data?.token;
+      const refreshToken = res.data?.refreshToken;
       const user = res.data?.user;
 
-      if (!token || !user) {
+      if (!token || !refreshToken || !user) {
         throw new Error(t("login.errors.invalidResponse"));
       }
 
-      if (user.role !== "driver") {
+      if (!canUseDriverApp(user)) {
         throw new Error(t("login.errors.notDriver"));
       }
 
-      await setToken(token);
-      await setUser(user);
+      await setAuthSession({ token, refreshToken, user });
 
       router.replace("/(tabs)");
     } catch (e: any) {

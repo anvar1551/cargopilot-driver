@@ -235,6 +235,7 @@ export function summarizeDriverCash(orders: DriverOrder[]): DriverCashSummary {
   return orders.reduce<DriverCashSummary>(
     (acc, order) => {
       const rows = getDriverOrderCashCollections(order);
+      const activeStage = getDriverActiveCashStage(order?.status);
 
       for (const collection of rows) {
         const expectedAmount = toAmount(collection?.expectedAmount);
@@ -243,8 +244,11 @@ export function summarizeDriverCash(orders: DriverOrder[]): DriverCashSummary {
         );
 
         if (isExpectedStatus(collection?.status) && expectedAmount > 0) {
-          acc.expectedAmount += expectedAmount;
-          acc.expectedCount += 1;
+          const collectionStage = getDriverCashCollectionStage(order, collection);
+          if (activeStage && collectionStage === activeStage) {
+            acc.expectedAmount += expectedAmount;
+            acc.expectedCount += 1;
+          }
           continue;
         }
 

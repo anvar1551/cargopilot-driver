@@ -75,7 +75,8 @@
     RECIPIENT_MOBILE_WRONG: "Qabul qiluvchi telefoni noto'g'ri",
     RECIPIENT_MOBILE_NO_RESPONSE: "Qabul qiluvchi javob bermayapti",
     OUT_OF_DELIVERY_AREA: "Yetkazib berish hududidan tashqarida",
-    UNABLE_TO_ACCESS_RECIPIENT_PREMISES: "Qabul qiluvchi manziliga kirib bo'lmadi",
+    UNABLE_TO_ACCESS_RECIPIENT_PREMISES:
+      "Qabul qiluvchi manziliga kirib bo'lmadi",
     DELIVERY_DELAY_LATE_BOOKING: "Kech bron sabab yetkazib berish kechikdi",
     NO_TIME_FOR_DELIVERY: "Yetkazib berish uchun vaqt yo'q",
     NO_CAPACITY_DELIVERY: "Yetkazib berish uchun resurs yo'q",
@@ -212,13 +213,17 @@
     scopeException: "Muammolar",
     scopeHistory: "Tarix",
     scopeActiveTitle: "Jonli navbat",
-    scopeActiveBody: "Bu yerda haydovchi hali ishlashi kerak bo'lgan faol buyurtmalar ko'rsatiladi.",
+    scopeActiveBody:
+      "Bu yerda haydovchi hali ishlashi kerak bo'lgan faol buyurtmalar ko'rsatiladi.",
     scopeTodayTitle: "Bugungi yuklama",
-    scopeTodayBody: "Bugun yaratilgan jo'natmalar bir joyda turadi, shunda smena diqqatda qoladi.",
+    scopeTodayBody:
+      "Bugun yaratilgan jo'natmalar bir joyda turadi, shunda smena diqqatda qoladi.",
     scopeExceptionTitle: "E'tibor talab qiladi",
-    scopeExceptionBody: "Faqat olib ketish yoki yetkazib berish muammolari bo'lgan jo'natmalar ko'rsatiladi.",
+    scopeExceptionBody:
+      "Faqat olib ketish yoki yetkazib berish muammolari bo'lgan jo'natmalar ko'rsatiladi.",
     scopeHistoryTitle: "O'tgan jo'natmalar",
-    scopeHistoryBody: "Yakunlangan va yopilgan jo'natmalar ishchi navbatni toza saqlash uchun shu yerga chiqariladi.",
+    scopeHistoryBody:
+      "Yakunlangan va yopilgan jo'natmalar ishchi navbatni toza saqlash uchun shu yerga chiqariladi.",
     searchPlaceholder: "Buyurtma id, manzil, mijoz bo'yicha qidirish",
     assignedToYou: "Sizga tayinlangan",
     customer: "Mijoz: {value}",
@@ -235,9 +240,11 @@
   },
   scan: {
     title: "Aqlli skan",
-    subtitle: "Jo'natmani ochish uchun posilka shtrixkodi, posilka kodi yoki buyurtma raqamini skaner qiling.",
+    subtitle:
+      "Jo'natmani ochish uchun posilka shtrixkodi, posilka kodi yoki buyurtma raqamini skaner qiling.",
     titleNoPermission: "Posilkani skanerlash",
-    subtitleNoPermission: "Posilka va buyurtma kodlarini skanerlash uchun kameraga ruxsat bering.",
+    subtitleNoPermission:
+      "Posilka va buyurtma kodlarini skanerlash uchun kameraga ruxsat bering.",
     loadingPermission: "Kamera ruxsatlari yuklanmoqda...",
     enableCamera: "Kamerani yoqish",
     manualInput: "Qo'lda kiritish",
@@ -248,11 +255,13 @@
     token: "Token: {value}",
     loadingOrder: "Buyurtma yuklanmoqda...",
     orderNotFound: "Buyurtma topilmadi",
-    orderNotFoundBody: "Bu kod sizning navbatingizdagi tayinlangan buyurtmaga mos kelmadi.",
+    orderNotFoundBody:
+      "Bu kod sizning navbatingizdagi tayinlangan buyurtmaga mos kelmadi.",
     status: "Status",
     customer: "Mijoz: {value}",
     orderNumber: "Buyurtma #: {value}",
-    dispatchManaged: "Status yangilanishlari dispatch va ombor jarayonlari orqali boshqariladi.",
+    dispatchManaged:
+      "Status yangilanishlari dispatch va ombor jarayonlari orqali boshqariladi.",
   },
   profile: {
     title: "Profil",
@@ -272,16 +281,25 @@
     themeLight: "Yorug'",
     themeDark: "Qorong'i",
     liveLocation: "Jonli geolokatsiya",
-    liveLocationHint: "Menejer xaritasida jonli holatni yoqish/o'chirish. Ilova ishlayotgan paytda odatda haydovchi onlayn bo'ladi.",
+    liveLocationHint:
+      "Menejer xaritasida jonli holatni yoqish/o'chirish. Ilova ishlayotgan paytda odatda haydovchi onlayn bo'ladi.",
     liveOn: "Online",
     liveOff: "Offline",
+    biometricUnlock: "Biometrik qulf ochish",
+    biometricUnlockHint:
+      "Ilovaga qaytganda qulfni yoqing va barmoq izi/Face ID bilan oching.",
+    biometricUnlockUnavailable:
+      "Bu qurilmada biometrik qulf ochish mavjud emas.",
+    biometricUnlockPrompt: "Biometrik qulf ochishni sozlashni tasdiqlang",
     navigation: "Navigatsiya",
     navigationApp: "Navigatsiya ilovasi",
-    navigationHint: "CargoPilot to'xtashlar tartibi va jarayon logikasini boshqaradi. Turn-by-turn tashqi navigatsiya ilovasida ochiladi.",
+    navigationHint:
+      "CargoPilot to'xtashlar tartibi va jarayon logikasini boshqaradi. Turn-by-turn tashqi navigatsiya ilovasida ochiladi.",
     language: "Til",
     languageHint: "Haydovchi ilovasi interfeysi tilini tanlang.",
     cashTitle: "Pul javobgarligi",
-    cashHint: "Haydovchida turgan pullar va hali yig'ilishi kerak bo'lgan summalarni ko'rsatadi.",
+    cashHint:
+      "Haydovchida turgan pullar va hali yig'ilishi kerak bo'lgan summalarni ko'rsatadi.",
     cashOnHand: "Qo'lda turgani",
     cashToCollect: "Yana yig'iladi",
     cashItemsHeld: "Qo'lda turgan pozitsiyalar",
@@ -299,25 +317,29 @@
     customer: "Mijoz: {value}",
     navigateTo: "{value} ga navigatsiya",
     driverActions: "Haydovchi amallari",
-    driverActionsHint: "Haydovchi faqat olib ketish va oxirgi mil bosqichlarini bajaradi. Omborga qabul qilish va tranzit haydovchi ilovasidan tashqarida boshqariladi.",
-    pickupComplete: "Olib ketish yakunlandi. Keyingi bosqichdan oldin ombor xodimlari jo'natmani skanerlab qabul qilishi kerak.",
+    driverActionsHint:
+      "Haydovchi faqat olib ketish va oxirgi mil bosqichlarini bajaradi. Omborga qabul qilish va tranzit haydovchi ilovasidan tashqarida boshqariladi.",
+    pickupComplete:
+      "Olib ketish yakunlandi. Keyingi bosqichdan oldin ombor xodimlari jo'natmani skanerlab qabul qilishi kerak.",
     noAction: "Bu bosqich uchun haydovchi amali mavjud emas.",
     updated: "Status yangilandi.",
     operationalInfo: "Operatsion ma'lumot",
     cashCollection: "Pul yig'imi",
     cashCollectionHint:
       "COD va xizmat haqini to'g'ridan-to'g'ri haydovchi ekranidan qayd qiling. Ombor yoki moliya topshiruvi asosiy panelda qoladi.",
-    cashStagePickup: "Olib ketishda yig'iladi",
-    cashStageDelivery: "Yetkazishda yig'iladi",
+    cashStagePickup: "Olib ketish",
+    cashStageDelivery: "Yetkazish",
     cashDueNowTitle: "Bu nuqtada pul yig'ilishi kerak",
-    cashDueNowHint: "Jarayon yakunlanishidan oldin shu bosqichda pul qabul qilinishi kerak.",
+    cashDueNowHint:
+      "Jarayon yakunlanishidan oldin shu bosqichda pul qabul qilinishi kerak.",
     cashDueNowPickupHint: "Olib ketish bosqichida hali to'lov kutilmoqda.",
     cashDueNowDeliveryHint: "Yetkazish bosqichida hali to'lov kutilmoqda.",
     cashDueSummary: "{count} ta pozitsiya bo'yicha {amount}",
     cashCollectedOnDriver: "Haydovchiga yozilgan summa: {amount}",
     noCashCollection: "Bu buyurtma bo'yicha COD yoki xizmat haqi kutilmayapti.",
     cashHeldByDriver: "Pul allaqachon shu haydovchi nomiga qayd qilingan.",
-    cashHeldElsewhere: "Bu summa boshqa joyda qayd qilingan va bu ekranda qayta olinmaydi.",
+    cashHeldElsewhere:
+      "Bu summa boshqa joyda qayd qilingan va bu ekranda qayta olinmaydi.",
     cashCollectLaterOn: "{stage} bosqichida yig'ing.",
     amountExpected: "Kutilgan summa",
     amountCurrent: "Joriy summa",
@@ -348,7 +370,8 @@
     phoneUnavailableTitle: "Telefon mavjud emas",
     phoneUnavailableBody: "{label} uchun telefon raqami yo'q.",
     callFailedTitle: "Qo'ng'iroq amalga oshmadi",
-    callFailedBody: "{phone} raqamiga qo'ng'iroqni boshlashning imkoni bo'lmadi.",
+    callFailedBody:
+      "{phone} raqamiga qo'ng'iroqni boshlashning imkoni bo'lmadi.",
     tracking: "Kuzatuv lentasi",
     confirmationsTab: "Tasdiqlar",
     confirmationsHint:
@@ -356,7 +379,8 @@
     pickupConfirmation: "Olib ketish tasdig'i",
     deliveryConfirmation: "Yetkazib berish tasdig'i",
     deliveryProof: "Yetkazib berish tasdig'i",
-    deliveryProofHint: "Avval lokal saqlanadi, internet paydo bo'lsa backend bilan avtomatik sinxronlanadi.",
+    deliveryProofHint:
+      "Avval lokal saqlanadi, internet paydo bo'lsa backend bilan avtomatik sinxronlanadi.",
     photoProof: "Foto tasdiq",
     signatureProof: "Qabul qiluvchi imzosi",
     addPhoto: "Rasmga olish",
@@ -381,7 +405,8 @@
     openCamera: "Kamerani ochish",
     takePhoto: "Rasmga olish",
     closeCamera: "Kamerani yopish",
-    signatureRequired: "Saqlashdan oldin foto, imzo va qabul qiluvchi ismini kiriting.",
+    signatureRequired:
+      "Saqlashdan oldin foto, imzo va qabul qiluvchi ismini kiriting.",
     deliveryProofRequiredBeforeComplete:
       "Buyurtmani “Yetkazildi” ga o'tkazishdan oldin yetkazib berish tasdig'ini saqlash kerak.",
     proofSaved: "Yetkazib berish tasdig'i lokal saqlandi.",
@@ -400,9 +425,11 @@
     changedBy: "{value} tomonidan",
     systemActor: "Tizim",
     confirmTitle: "Yangilanishni tasdiqlang",
-    confirmBody: "Buyurtmani \"{status}\" statusiga o'tkazilsinmi?",
-    confirmBodyReason: "Buyurtmani \"{status}\" statusiga \"{reason}\" sababi bilan o'tkazilsinmi?",
-    confirmCashWarning: "Hali yig'ilishi kerak bo'lgan pul bor: {amount}. Ushbu bosqichni yakunlashdan oldin uni yig'ing.",
+    confirmBody: 'Buyurtmani "{status}" statusiga o\'tkazilsinmi?',
+    confirmBodyReason:
+      'Buyurtmani "{status}" statusiga "{reason}" sababi bilan o\'tkazilsinmi?',
+    confirmCashWarning:
+      "Hali yig'ilishi kerak bo'lgan pul bor: {amount}. Ushbu bosqichni yakunlashdan oldin uni yig'ing.",
     update: "Yangilash",
     chooseReason: "Sababni tanlang",
     chooseReasonHint: "{action} uchun majburiy",

@@ -49,6 +49,14 @@ const PRESENCE_HEARTBEAT_MS = Math.max(
   15_000,
   Number(process.env.EXPO_PUBLIC_DRIVER_PRESENCE_HEARTBEAT_MS || 30_000),
 );
+const TELEMETRY_RETRY_BASE_MS = Math.max(
+  1_000,
+  Number(process.env.EXPO_PUBLIC_DRIVER_TELEMETRY_RETRY_BASE_MS || 2_000),
+);
+const TELEMETRY_RETRY_MAX_MS = Math.max(
+  TELEMETRY_RETRY_BASE_MS,
+  Number(process.env.EXPO_PUBLIC_DRIVER_TELEMETRY_RETRY_MAX_MS || 30_000),
+);
 const ACTIVE_ORDER_STATUSES = new Set([
   "out_for_delivery",
   "pickup_in_progress",
@@ -56,8 +64,12 @@ const ACTIVE_ORDER_STATUSES = new Set([
   "in_transit",
 ]);
 
-function isDriverRole(value: unknown): value is string {
-  return typeof value === "string" && value.toLowerCase() === "driver";
+function canUseDriverLiveLocation(user: any) {
+  const permissionCodes = Array.isArray(user?.permissionCodes)
+    ? user.permissionCodes.map((value: unknown) => String(value ?? ""))
+    : [];
+
+  return permissionCodes.includes("drivers.telemetry");
 }
 
 function toKmh(speedMetersPerSec: number | null | undefined) {
@@ -115,26 +127,17 @@ function pickActiveOrderIdFromList(list: any[]) {
   return String((byPriority ?? list[0])?.id ?? "").trim() || null;
 }
 
-async function postLiveLocation(payload: LiveLocationPayload) {
+async function postDriverTelemetry(payload: LiveLocationPayload | null) {
+  const body = payload
+    ? payload
+    : {
+        recordedAt: new Date().toISOString(),
+      };
   try {
-    await api.post("/api/drivers/location", payload, { timeout: 8_000 });
+    await api.post("/api/drivers/telemetry", body, { timeout: 8_000 });
     return true;
   } catch (error) {
-    console.warn("[driver-live-location] send failed:", error);
-    return false;
-  }
-}
-
-async function postPresenceHeartbeat(recordedAt: string) {
-  try {
-    await api.post(
-      "/api/drivers/presence/heartbeat",
-      { recordedAt },
-      { timeout: 8_000 },
-    );
-    return true;
-  } catch (error) {
-    console.warn("[driver-live-location] heartbeat failed:", error);
+    console.warn("[driver-live-location] telemetry send failed:", error);
     return false;
   }
 }
@@ -142,7 +145,10 @@ async function postPresenceHeartbeat(recordedAt: string) {
 export function useDriverLiveLocationHeartbeat() {
   const watchRef = React.useRef<Location.LocationSubscription | null>(null);
   const heartbeatTimerRef = React.useRef<ReturnType<typeof setInterval> | null>(null);
+  const retryTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const retryAttemptRef = React.useRef(0);
   const startedRef = React.useRef(false);
+  const startingRef = React.useRef(false);
   const inFlightRef = React.useRef(false);
   const heartbeatInFlightRef = React.useRef(false);
   const pendingPayloadRef = React.useRef<LiveLocationPayload | null>(null);
@@ -163,31 +169,80 @@ export function useDriverLiveLocationHeartbeat() {
     return unsubscribe;
   }, []);
 
-  const flushPayload = React.useCallback(async (payload: LiveLocationPayload) => {
+  const clearRetryTimer = React.useCallback(() => {
+    if (retryTimerRef.current) {
+      clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
+  }, []);
+
+  const mergePendingPayload = React.useCallback(
+    (next: LiveLocationPayload | null) => {
+      const current = pendingPayloadRef.current;
+      if (next) {
+        pendingPayloadRef.current = next;
+        return;
+      }
+      if (!current) {
+        pendingPayloadRef.current = null;
+      }
+    },
+    [],
+  );
+
+  const scheduleRetry = React.useCallback((payload: LiveLocationPayload | null) => {
+    mergePendingPayload(payload);
+    if (retryTimerRef.current) return;
+
+    const attempt = retryAttemptRef.current + 1;
+    retryAttemptRef.current = attempt;
+    const backoff = Math.min(
+      TELEMETRY_RETRY_MAX_MS,
+      TELEMETRY_RETRY_BASE_MS * 2 ** Math.min(attempt - 1, 6),
+    );
+    const jitter = Math.floor(Math.random() * Math.max(100, Math.floor(backoff * 0.2)));
+    const delay = Math.min(TELEMETRY_RETRY_MAX_MS, backoff + jitter);
+
+    retryTimerRef.current = setTimeout(() => {
+      retryTimerRef.current = null;
+      if (!enabledRef.current) return;
+      const pending = pendingPayloadRef.current;
+      pendingPayloadRef.current = null;
+      void flushTelemetry(pending);
+    }, delay);
+  }, [mergePendingPayload]);
+
+  const flushTelemetry = React.useCallback(async (payload: LiveLocationPayload | null) => {
     if (inFlightRef.current) {
-      pendingPayloadRef.current = payload;
+      mergePendingPayload(payload);
       return;
     }
 
     inFlightRef.current = true;
     try {
-      const sent = await postLiveLocation(payload);
+      const sent = await postDriverTelemetry(payload);
       if (sent) {
-        lastSentRef.current = {
-          lat: payload.lat,
-          lng: payload.lng,
-          sentAt: Date.now(),
-        };
+        retryAttemptRef.current = 0;
+        clearRetryTimer();
+        if (payload) {
+          lastSentRef.current = {
+            lat: payload.lat,
+            lng: payload.lng,
+            sentAt: Date.now(),
+          };
+        }
+      } else {
+        scheduleRetry(payload);
       }
     } finally {
       inFlightRef.current = false;
       const pending = pendingPayloadRef.current;
       pendingPayloadRef.current = null;
       if (pending) {
-        void flushPayload(pending);
+        void flushTelemetry(pending);
       }
     }
-  }, []);
+  }, [clearRetryTimer, mergePendingPayload, scheduleRetry]);
 
   const shouldSendNow = React.useCallback((payload: LiveLocationPayload) => {
     const prev = lastSentRef.current;
@@ -235,13 +290,13 @@ export function useDriverLiveLocationHeartbeat() {
       if (!shouldSendNow(payload)) return;
       void (async () => {
         const orderId = await resolveActiveOrderId();
-        await flushPayload({
+        await flushTelemetry({
           ...payload,
           orderId,
         });
       })();
     },
-    [flushPayload, resolveActiveOrderId, shouldSendNow],
+    [flushTelemetry, resolveActiveOrderId, shouldSendNow],
   );
 
   const flushPresenceHeartbeat = React.useCallback(async () => {
@@ -250,11 +305,11 @@ export function useDriverLiveLocationHeartbeat() {
 
     heartbeatInFlightRef.current = true;
     try {
-      await postPresenceHeartbeat(new Date().toISOString());
+      await flushTelemetry(null);
     } finally {
       heartbeatInFlightRef.current = false;
     }
-  }, []);
+  }, [flushTelemetry]);
 
   const stopWatching = React.useCallback(() => {
     if (watchRef.current) {
@@ -269,36 +324,26 @@ export function useDriverLiveLocationHeartbeat() {
       clearInterval(heartbeatTimerRef.current);
       heartbeatTimerRef.current = null;
     }
-  }, []);
-
-  const startHeartbeat = React.useCallback(() => {
-    if (!enabledRef.current) return;
-    if (heartbeatTimerRef.current) return;
-
-    heartbeatTimerRef.current = setInterval(() => {
-      void flushPresenceHeartbeat();
-    }, PRESENCE_HEARTBEAT_MS);
-    void flushPresenceHeartbeat();
-  }, [flushPresenceHeartbeat]);
+    clearRetryTimer();
+  }, [clearRetryTimer]);
 
   const startWatching = React.useCallback(async () => {
     if (!enabledRef.current) return;
-    if (startedRef.current) return;
+    if (startedRef.current || startingRef.current) return;
 
+    startingRef.current = true;
     try {
       const user = await getUser();
-      if (!user || !isDriverRole(user.role)) return;
+      if (!user || !canUseDriverLiveLocation(user)) return;
 
       let permission = await Location.getForegroundPermissionsAsync();
       if (permission.status !== "granted") {
         permission = await Location.requestForegroundPermissionsAsync();
       }
-      if (permission.status !== "granted") return;
-
-      const initial = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.Balanced,
-      });
-      handlePosition(initial);
+      if (permission.status !== "granted") {
+        console.warn("[driver-live-location] foreground permission not granted");
+        return;
+      }
 
       watchRef.current = await Location.watchPositionAsync(
         {
@@ -310,10 +355,32 @@ export function useDriverLiveLocationHeartbeat() {
         handlePosition,
       );
       startedRef.current = true;
+
+      void Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      })
+        .then(handlePosition)
+        .catch((error) => {
+          console.warn("[driver-live-location] initial position unavailable:", error);
+        });
     } catch (error) {
       console.warn("[driver-live-location] watch start failed:", error);
+    } finally {
+      startingRef.current = false;
     }
   }, [handlePosition]);
+
+  const startHeartbeat = React.useCallback(() => {
+    if (!enabledRef.current) return;
+    if (heartbeatTimerRef.current) return;
+
+    heartbeatTimerRef.current = setInterval(() => {
+      if (!startedRef.current) void startWatching();
+      void flushPresenceHeartbeat();
+    }, PRESENCE_HEARTBEAT_MS);
+    if (!startedRef.current) void startWatching();
+    void flushPresenceHeartbeat();
+  }, [flushPresenceHeartbeat, startWatching]);
 
   React.useEffect(() => {
     if (enabled) {
@@ -338,6 +405,9 @@ export function useDriverLiveLocationHeartbeat() {
       if (prevState !== "active" && nextState === "active") {
         void startWatching();
         startHeartbeat();
+      } else if (nextState !== "active") {
+        stopWatching();
+        stopHeartbeat();
       }
     });
 

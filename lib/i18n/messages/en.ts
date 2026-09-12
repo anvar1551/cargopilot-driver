@@ -212,13 +212,16 @@
     scopeException: "Exceptions",
     scopeHistory: "History",
     scopeActiveTitle: "Active queue",
-    scopeActiveBody: "Shows the live orders that still need driver attention first.",
+    scopeActiveBody:
+      "Shows the live orders that still need driver attention first.",
     scopeTodayTitle: "Today's workload",
-    scopeTodayBody: "Shows the shipments created today so drivers can focus on the current day.",
+    scopeTodayBody:
+      "Shows the shipments created today so drivers can focus on the current day.",
     scopeExceptionTitle: "Needs attention",
     scopeExceptionBody: "Shows only shipments with delivery or pickup issues.",
     scopeHistoryTitle: "Past shipments",
-    scopeHistoryBody: "Completed and closed shipments stay here instead of cluttering the live queue.",
+    scopeHistoryBody:
+      "Completed and closed shipments stay here instead of cluttering the live queue.",
     searchPlaceholder: "Search order id, address, customer",
     assignedToYou: "Assigned to you",
     customer: "Customer: {value}",
@@ -235,7 +238,8 @@
   },
   scan: {
     title: "Smart scan",
-    subtitle: "Scan parcel barcode, parcel code, or order number to open the shipment.",
+    subtitle:
+      "Scan parcel barcode, parcel code, or order number to open the shipment.",
     titleNoPermission: "Scan package",
     subtitleNoPermission: "Allow camera access to scan parcel and order codes.",
     loadingPermission: "Loading camera permissions...",
@@ -248,11 +252,13 @@
     token: "Token: {value}",
     loadingOrder: "Loading order...",
     orderNotFound: "Order not found",
-    orderNotFoundBody: "This code does not match an assigned order in your queue.",
+    orderNotFoundBody:
+      "This code does not match an assigned order in your queue.",
     status: "Status",
     customer: "Customer: {value}",
     orderNumber: "Order #: {value}",
-    dispatchManaged: "Status updates are managed by dispatch and warehouse workflows.",
+    dispatchManaged:
+      "Status updates are managed by dispatch and warehouse workflows.",
   },
   profile: {
     title: "Profile",
@@ -272,16 +278,25 @@
     themeLight: "Light",
     themeDark: "Dark",
     liveLocation: "Live location",
-    liveLocationHint: "Toggle live presence for manager map. Online is default while the app is running.",
+    liveLocationHint:
+      "Toggle live presence for manager map. Online is default while the app is running.",
     liveOn: "Online",
     liveOff: "Offline",
+    biometricUnlock: "Biometric unlock",
+    biometricUnlockHint:
+      "Lock the app on resume and unlock with fingerprint/face ID.",
+    biometricUnlockUnavailable:
+      "Biometric unlock is unavailable on this device.",
+    biometricUnlockPrompt: "Confirm biometric unlock setup",
     navigation: "Navigation",
     navigationApp: "Navigation app",
-    navigationHint: "CargoPilot controls stop order and workflow. Turn-by-turn guidance opens in your selected external navigation app.",
+    navigationHint:
+      "CargoPilot controls stop order and workflow. Turn-by-turn guidance opens in your selected external navigation app.",
     language: "Language",
     languageHint: "Choose the interface language for the driver app.",
     cashTitle: "Cash custody",
-    cashHint: "Track what is already on the driver and what is still expected from active orders.",
+    cashHint:
+      "Track what is already on the driver and what is still expected from active orders.",
     cashOnHand: "Money on hand",
     cashToCollect: "Still to collect",
     cashItemsHeld: "Held cash items",
@@ -299,25 +314,31 @@
     customer: "Customer: {value}",
     navigateTo: "Navigate to {value}",
     driverActions: "Driver actions",
-    driverActionsHint: "Drivers can only handle pickup and last-mile delivery steps. Warehouse intake and transit are handled outside the driver app.",
-    pickupComplete: "Pickup is complete. Warehouse staff must scan and accept the shipment before the next step.",
+    driverActionsHint:
+      "Drivers can only handle pickup and last-mile delivery steps. Warehouse intake and transit are handled outside the driver app.",
+    pickupComplete:
+      "Pickup is complete. Warehouse staff must scan and accept the shipment before the next step.",
     noAction: "No driver action available for this stage.",
     updated: "Status updated.",
     operationalInfo: "Operational info",
     cashCollection: "Cash collection",
     cashCollectionHint:
       "Record COD and service-charge collection directly from the delivery screen. Warehouse and finance handoff stay in the main dashboard.",
-    cashStagePickup: "Collect on pickup",
-    cashStageDelivery: "Collect on delivery",
+    cashStagePickup: "Pickup",
+    cashStageDelivery: "Delivery",
     cashDueNowTitle: "Cash due on this stop",
-    cashDueNowHint: "This stop still requires money collection before the flow is complete.",
+    cashDueNowHint:
+      "This stop still requires money collection before the flow is complete.",
     cashDueNowPickupHint: "Pickup-side payment is still expected on this stop.",
-    cashDueNowDeliveryHint: "Delivery-side payment is still expected on this stop.",
+    cashDueNowDeliveryHint:
+      "Delivery-side payment is still expected on this stop.",
     cashDueSummary: "{amount} across {count} item(s)",
     cashCollectedOnDriver: "Already recorded on driver: {amount}",
-    noCashCollection: "No COD or service-charge collection is pending for this order.",
+    noCashCollection:
+      "No COD or service-charge collection is pending for this order.",
     cashHeldByDriver: "Money is already recorded on this driver.",
-    cashHeldElsewhere: "This money is already held elsewhere and cannot be recollected here.",
+    cashHeldElsewhere:
+      "This money is already held elsewhere and cannot be recollected here.",
     cashCollectLaterOn: "Collect during {stage}.",
     amountExpected: "Expected amount",
     amountCurrent: "Current amount",
@@ -327,7 +348,7 @@
     collectCashBody:
       "Confirm the collected amount for this order. Leave it unchanged if the full amount was received.",
     mustCollectBeforeStatus:
-      "Cash is still due: {amount}. Collect it before moving this order to \"{status}\".",
+      'Cash is still due: {amount}. Collect it before moving this order to "{status}".',
     amountInputLabel: "Collected amount",
     amountInputPlaceholder: "Enter amount",
     noteInputLabel: "Note (optional)",
@@ -356,7 +377,8 @@
     pickupConfirmation: "Pickup confirmation",
     deliveryConfirmation: "Delivery confirmation",
     deliveryProof: "Delivery confirmation",
-    deliveryProofHint: "Saved locally first, then auto-synced to backend when network is available.",
+    deliveryProofHint:
+      "Saved locally first, then auto-synced to backend when network is available.",
     photoProof: "Photo proof",
     signatureProof: "Recipient signature",
     addPhoto: "Capture photo",
@@ -377,11 +399,13 @@
     savedAt: "Saved at: {value}",
     syncedAt: "Synced at: {value}",
     saveProof: "Save confirmation",
-    cameraPermissionNeeded: "Camera permission is required to capture delivery proof photo.",
+    cameraPermissionNeeded:
+      "Camera permission is required to capture delivery proof photo.",
     openCamera: "Open camera",
     takePhoto: "Take photo",
     closeCamera: "Close camera",
-    signatureRequired: "Please add photo, signature, and recipient name before saving.",
+    signatureRequired:
+      "Please add photo, signature, and recipient name before saving.",
     deliveryProofRequiredBeforeComplete:
       "Delivery confirmation is required before marking this order as delivered.",
     proofSaved: "Delivery confirmation saved locally.",
@@ -400,9 +424,10 @@
     changedBy: "By {value}",
     systemActor: "System",
     confirmTitle: "Confirm update",
-    confirmBody: "Move order to \"{status}\"?",
-    confirmBodyReason: "Move order to \"{status}\" with reason \"{reason}\"?",
-    confirmCashWarning: "Cash is still due: {amount}. Collect it before finalizing this step.",
+    confirmBody: 'Move order to "{status}"?',
+    confirmBodyReason: 'Move order to "{status}" with reason "{reason}"?',
+    confirmCashWarning:
+      "Cash is still due: {amount}. Collect it before finalizing this step.",
     update: "Update",
     chooseReason: "Choose reason",
     chooseReasonHint: "Required for {action}",

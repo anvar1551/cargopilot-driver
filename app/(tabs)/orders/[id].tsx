@@ -384,6 +384,15 @@ export default function DriverOrderDetails() {
     () => getDriverOrderActiveDueCollections(order),
     [order],
   );
+  const showPickupProofSection = React.useMemo(() => {
+    if (currentStatus === "assigned" || currentStatus === "pickup_in_progress" || currentStatus === "picked_up") {
+      return true;
+    }
+    if (currentStatus === "exception") {
+      return PICKUP_REASON_CODES.has(String(order?.lastExceptionReason ?? ""));
+    }
+    return false;
+  }, [currentStatus, order?.lastExceptionReason]);
 
   const statusMutation = useMutation({
     mutationFn: ({ action, reasonCode }: { action: DriverAction; reasonCode?: string }) =>
@@ -1011,23 +1020,25 @@ export default function DriverOrderDetails() {
               {t("orderDetails.confirmationsHint")}
             </Text>
 
-            <DeliveryConfirmationCard
-              orderId={String(order?.id ?? id ?? "")}
-              stage="pickup"
-              required={false}
-              autoOpenRequestToken={
-                proofAutoOpenToken?.stage === "pickup" ? proofAutoOpenToken.token : null
-              }
-            />
-
-            <DeliveryConfirmationCard
-              orderId={String(order?.id ?? id ?? "")}
-              stage="delivery"
-              required
-              autoOpenRequestToken={
-                proofAutoOpenToken?.stage === "delivery" ? proofAutoOpenToken.token : null
-              }
-            />
+            {showPickupProofSection ? (
+              <DeliveryConfirmationCard
+                orderId={String(order?.id ?? id ?? "")}
+                stage="pickup"
+                required={false}
+                autoOpenRequestToken={
+                  proofAutoOpenToken?.stage === "pickup" ? proofAutoOpenToken.token : null
+                }
+              />
+            ) : (
+              <DeliveryConfirmationCard
+                orderId={String(order?.id ?? id ?? "")}
+                stage="delivery"
+                required
+                autoOpenRequestToken={
+                  proofAutoOpenToken?.stage === "delivery" ? proofAutoOpenToken.token : null
+                }
+              />
+            )}
           </View>
         ) : null}
 
