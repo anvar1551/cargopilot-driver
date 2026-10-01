@@ -2,8 +2,10 @@
 
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
+import { getUser, authContext, authEpoch } from "./auth";
 
 const STORAGE_KEY = "cargopilot_driver_order_proofs_v2";
+function storageKey(context: string) { return `${STORAGE_KEY}.${Array.from(context).map(c => c.charCodeAt(0).toString(16).padStart(4, "0")).join("")}`; }
 
 export type DeliveryProofSyncState = "pending" | "syncing" | "synced" | "failed";
 export type DeliveryProofStage = "pickup" | "delivery";
@@ -45,23 +47,31 @@ function parseCompositeKey(value: string): { orderId: string; stage: DeliveryPro
 async function readRaw() {
   try {
     if (Platform.OS === "web" && typeof window !== "undefined") {
-      return window.localStorage.getItem(STORAGE_KEY);
+      await getUser();
+      const context = authContext();
+      return context ? window.localStorage.getItem(`${STORAGE_KEY}:${context}`) : null;
     }
-    return await SecureStore.getItemAsync(STORAGE_KEY);
+    await getUser();
+    const context = authContext();
+    return context ? await SecureStore.getItemAsync(storageKey(context)) : null;
   } catch {
     return null;
   }
 }
 
-async function writeRaw(value: string) {
+async function writeRaw(value: string, expectedEpoch = authEpoch()) {
+  await getUser();
+  if (expectedEpoch !== authEpoch()) throw new Error("Session changed; local proof write discarded");
+  const context = authContext();
+  if (!context) throw new Error("Bound login required for local proof storage");
   try {
     if (Platform.OS === "web" && typeof window !== "undefined") {
-      window.localStorage.setItem(STORAGE_KEY, value);
+      window.localStorage.setItem(`${STORAGE_KEY}:${context}`, value);
       return;
     }
-    await SecureStore.setItemAsync(STORAGE_KEY, value);
+    await SecureStore.setItemAsync(storageKey(context), value);
   } catch {
-    // ignore storage errors
+    throw new Error("Local proof storage unavailable");
   }
 }
 
@@ -127,6 +137,7 @@ function migrateLegacyMap(raw: Record<string, any>): DeliveryConfirmationMap {
 }
 
 async function readMap(): Promise<DeliveryConfirmationMap> {
+  const epoch = authEpoch();
   const raw = await readRaw();
   if (!raw) return {};
   try {
@@ -136,7 +147,7 @@ async function readMap(): Promise<DeliveryConfirmationMap> {
     const hadLegacy = Object.keys(migrated).length !== Object.keys(parsed).length ||
       Object.keys(parsed).some((key) => !key.includes("::"));
     if (hadLegacy) {
-      await writeRaw(JSON.stringify(migrated));
+      await writeRaw(JSON.stringify(migrated), epoch);
     }
     return migrated;
   } catch {
@@ -150,7 +161,9 @@ export async function getDeliveryConfirmation(
 ) {
   const keyOrderId = String(orderId ?? "").trim();
   if (!keyOrderId) return null;
+  const epoch = authEpoch();
   const map = await readMap();
+  if (epoch !== authEpoch()) throw new Error("Session changed; local proof operation discarded");
   const existing = map[makeCompositeKey(keyOrderId, stage)];
   if (!existing) return null;
   return normalizeRecord(keyOrderId, stage, existing);
@@ -171,7 +184,9 @@ export async function saveDeliveryConfirmation(
   const stage = toStage(record.stage);
   const key = makeCompositeKey(keyOrderId, stage);
 
+  const epoch = authEpoch();
   const map = await readMap();
+  if (epoch !== authEpoch()) throw new Error("Session changed; local proof operation discarded");
   const existing = map[key] ? normalizeRecord(keyOrderId, stage, map[key]) : null;
   map[key] = {
     ...normalizeRecord(keyOrderId, stage, {
@@ -187,7 +202,7 @@ export async function saveDeliveryConfirmation(
     uploadedPhotoKey: null,
     uploadedSignatureKey: null,
   };
-  await writeRaw(JSON.stringify(map));
+  await writeRaw(JSON.stringify(map), epoch);
   return map[key];
 }
 
@@ -195,7 +210,9 @@ export async function listDeliveryConfirmationsForSync(
   limit = 20,
   stage?: DeliveryProofStage,
 ) {
+  const epoch = authEpoch();
   const map = await readMap();
+  if (epoch !== authEpoch()) throw new Error("Session changed; local proof operation discarded");
   const all = Object.values(map)
     .map((record) => normalizeRecord(record.orderId, toStage(record.stage), record))
     .filter((record) => stage ? record.stage === stage : true)
@@ -212,7 +229,9 @@ export async function markDeliveryConfirmationSyncing(
   const keyOrderId = String(orderId ?? "").trim();
   if (!keyOrderId) return null;
   const key = makeCompositeKey(keyOrderId, stage);
+  const epoch = authEpoch();
   const map = await readMap();
+  if (epoch !== authEpoch()) throw new Error("Session changed; local proof operation discarded");
   const existing = map[key];
   if (!existing) return null;
   const normalized = normalizeRecord(keyOrderId, stage, existing);
@@ -235,7 +254,9 @@ export async function markDeliveryConfirmationSynced(
   const keyOrderId = String(orderId ?? "").trim();
   if (!keyOrderId) return null;
   const key = makeCompositeKey(keyOrderId, stage);
+  const epoch = authEpoch();
   const map = await readMap();
+  if (epoch !== authEpoch()) throw new Error("Session changed; local proof operation discarded");
   const existing = map[key];
   if (!existing) return null;
   const normalized = normalizeRecord(keyOrderId, stage, existing);
@@ -260,7 +281,9 @@ export async function markDeliveryConfirmationSyncFailed(
   const keyOrderId = String(orderId ?? "").trim();
   if (!keyOrderId) return null;
   const key = makeCompositeKey(keyOrderId, stage);
+  const epoch = authEpoch();
   const map = await readMap();
+  if (epoch !== authEpoch()) throw new Error("Session changed; local proof operation discarded");
   const existing = map[key];
   if (!existing) return null;
   const normalized = normalizeRecord(keyOrderId, stage, existing);

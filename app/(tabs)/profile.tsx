@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import * as React from "react";
 import {
   Animated,
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -100,6 +101,8 @@ export default function Profile() {
     try {
       await setDriverLiveLocationEnabled(nextEnabled);
       setLiveEnabled(nextEnabled);
+    } catch {
+      Alert.alert("Presence update failed", "Refresh current state before trying again. The action was not queued.");
     } finally {
       setLivePending(false);
     }

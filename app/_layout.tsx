@@ -8,6 +8,9 @@ import {
   authenticateWithBiometrics,
   getToken,
   isBiometricUnlockEnabled,
+  subscribeAuth,
+  authEpoch,
+  authContext,
 } from "../lib/auth";
 import { setUnauthorizedHandler } from "../lib/api";
 import { syncDeliveryProofQueueOnce } from "../lib/deliveryProofSync";
@@ -34,6 +37,7 @@ export default function RootLayout() {
   );
   const [ready, setReady] = React.useState(false);
   const [authed, setAuthed] = React.useState(false);
+  const [sessionEpoch, setSessionEpoch] = React.useState(authEpoch);
   const [biometricEnabled, setBiometricEnabled] = React.useState(false);
   const [unlockRequired, setUnlockRequired] = React.useState(false);
   const [unlocking, setUnlocking] = React.useState(false);
@@ -60,12 +64,15 @@ export default function RootLayout() {
 
   // 1) Initial check
   React.useEffect(() => {
+    const epoch = authEpoch();
     (async () => {
       const token = await getToken();
+      if (epoch !== authEpoch()) return;
       const hasToken = !!token;
       setAuthed(hasToken);
       if (hasToken) {
         const enabled = await isBiometricUnlockEnabled();
+        if (epoch !== authEpoch()) return;
         setBiometricEnabled(enabled);
         if (enabled) {
           setUnlockRequired(true);
@@ -84,8 +91,10 @@ export default function RootLayout() {
   // 2) ✅ Refresh auth state when segments change (after login redirect)
   React.useEffect(() => {
     if (!ready) return;
+    const epoch = authEpoch();
     (async () => {
       const token = await getToken();
+      if (epoch !== authEpoch()) return;
       const hasToken = !!token;
       setAuthed(hasToken);
 
@@ -98,6 +107,7 @@ export default function RootLayout() {
       // Avoid biometric prompt loop on every tab/route change.
       if (!authed && hasToken) {
         const enabled = await isBiometricUnlockEnabled();
+        if (epoch !== authEpoch()) return;
         setBiometricEnabled(enabled);
         if (enabled) {
           setUnlockRequired(true);
@@ -108,6 +118,15 @@ export default function RootLayout() {
       }
     })();
   }, [segments, ready, authed, promptBiometricUnlock]);
+
+  React.useEffect(() => {
+    return subscribeAuth(() => {
+      stopDriverRealtime();
+      void queryClient.cancelQueries(); queryClient.clear();
+      setSessionEpoch(authEpoch());
+      setAuthed(Boolean(authContext()));
+    });
+  }, [queryClient]);
 
   React.useEffect(() => {
     setUnauthorizedHandler(() => {
@@ -139,7 +158,7 @@ export default function RootLayout() {
       appStateSub.remove();
       stopDriverRealtime();
     };
-  }, [ready, authed, queryClient]);
+  }, [ready, authed, queryClient, sessionEpoch]);
 
   React.useEffect(() => {
     if (!ready || !authed || !biometricEnabled) return;
@@ -181,7 +200,10 @@ export default function RootLayout() {
       <ThemeProvider>
         <I18nProvider>
           <View style={{ flex: 1 }}>
-            <Stack screenOptions={{ headerShown: false }} />
+            <Stack key={sessionEpoch} screenOptions={{ headerShown: false }}>
+              <Stack.Protected guard={ready && authed}><Stack.Screen name="(tabs)" /></Stack.Protected>
+              <Stack.Protected guard={!ready || !authed}><Stack.Screen name="(auth)" /></Stack.Protected>
+            </Stack>
             {!ready ? (
               <View
                 style={{

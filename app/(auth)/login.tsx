@@ -12,7 +12,8 @@ import {
   View,
 } from "react-native";
 import { api, formatApiError } from "../../lib/api";
-import { getToken, setAuthSession } from "../../lib/auth";
+import { getToken, setAuthSession, authEpoch } from "../../lib/auth";
+import { requestLogin, type MembershipChoice } from "../../lib/session-contract";
 import { useI18n } from "../../components/i18n/I18nProvider";
 
 function canUseDriverApp(user: any) {
@@ -31,6 +32,11 @@ export default function LoginScreen() {
   const [password, setPassword] = React.useState("");
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [choices, setChoices] = React.useState<MembershipChoice[]>([]);
+  const [selected, setSelected] = React.useState("");
+  const busy = React.useRef(false);
+  const mounted = React.useRef(true);
+  React.useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
   React.useEffect(() => {
     (async () => {
@@ -40,24 +46,24 @@ export default function LoginScreen() {
   }, [router]);
 
   const onLogin = async () => {
+    if (busy.current) return;
     setError(null);
 
     if (!email.trim() || !password.trim()) {
       setError(t("login.errors.required"));
       return;
     }
+    if (choices.length && !selected) { setError("Choose your company membership."); return; }
+    busy.current = true;
+    const epoch = authEpoch();
 
     try {
       setLoading(true);
 
-      const res = await api.post("/api/auth/login", {
-        email: email.trim(),
-        password,
-      });
-
-      const token = res.data?.token;
-      const refreshToken = res.data?.refreshToken;
-      const user = res.data?.user;
+      const result = await requestLogin((path, body) => api.post(path, body), { email, password }, choices, selected || undefined);
+      if (!mounted.current || epoch !== authEpoch()) return;
+      if (result.choices) { setChoices(result.choices); setSelected(""); return; }
+      const { token, refreshToken, user } = result.session!;
 
       if (!token || !refreshToken || !user) {
         throw new Error(t("login.errors.invalidResponse"));
@@ -67,13 +73,15 @@ export default function LoginScreen() {
         throw new Error(t("login.errors.notDriver"));
       }
 
-      await setAuthSession({ token, refreshToken, user });
+      await setAuthSession({ token, refreshToken, user, expectedEpoch: epoch });
+      setPassword(""); setChoices([]);
 
       router.replace("/(tabs)");
     } catch (e: any) {
-      setError(formatApiError(e));
+      if (mounted.current) { setPassword(""); setChoices([]); setSelected(""); setError(formatApiError(e)); }
     } finally {
-      setLoading(false);
+      busy.current = false;
+      if (mounted.current) setLoading(false);
     }
   };
 
@@ -99,7 +107,8 @@ export default function LoginScreen() {
           <Text style={styles.label}>{t("login.email")}</Text>
           <TextInput
             value={email}
-            onChangeText={setEmail}
+            editable={!loading}
+            onChangeText={value => { setEmail(value); setChoices([]); setSelected(""); }}
             autoCapitalize="none"
             keyboardType="email-address"
             placeholder={t("login.emailPlaceholder")}
@@ -110,13 +119,21 @@ export default function LoginScreen() {
           <Text style={styles.label}>{t("login.password")}</Text>
           <TextInput
             value={password}
-            onChangeText={setPassword}
+            editable={!loading}
+            onChangeText={value => { setPassword(value); setChoices([]); setSelected(""); }}
             secureTextEntry
             placeholder={t("login.passwordPlaceholder")}
             placeholderTextColor="#6B7280"
             style={styles.input}
           />
 
+          {choices.length > 0 && <View>
+            <Text style={styles.label}>Choose tenant and company</Text>
+            {choices.map(choice => <Pressable key={choice.companyMembershipId} disabled={loading} onPress={() => setSelected(choice.companyMembershipId)} accessibilityRole="radio" accessibilityState={{ checked: selected === choice.companyMembershipId }} style={styles.input}>
+              <Text>{selected === choice.companyMembershipId ? "● " : "○ "}{choice.tenantName} / {choice.companyName}</Text>
+            </Pressable>)}
+            <Text>Changing context requires logout and a fresh login.</Text>
+          </View>}
           {error ? <Text style={styles.error}>{error}</Text> : null}
 
           <Pressable

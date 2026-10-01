@@ -2,7 +2,7 @@ import { cashContext, assertCashToken } from "./cash-intent";
 import axios from "axios";
 import Constants from "expo-constants";
 import { Platform } from "react-native";
-import { getUser, getRefreshToken, getToken, logout, setAuthSession } from "./auth";
+import { getUser, getRefreshToken, getToken, logout, setAuthSession, authEpoch, authContext } from "./auth";
 
 function isLocalhostHost(hostname: string) {
   return hostname === "localhost" || hostname === "127.0.0.1";
@@ -63,13 +63,18 @@ export const api = axios.create({
 
 const REFRESH_ENDPOINT = "/api/auth/refresh";
 let refreshPromise: Promise<string | null> | null = null;
+let refreshEpoch: string | null = null;
 
 async function refreshAccessToken() {
-  if (refreshPromise) return refreshPromise;
+  if (refreshPromise && refreshEpoch === authEpoch()) return refreshPromise;
+  const started = authEpoch();
+  refreshEpoch = started;
 
   refreshPromise = (async () => {
+    const epoch = authEpoch();
     const refreshToken = await getRefreshToken();
-    if (!refreshToken) return null;
+    const context = authContext();
+    if (!refreshToken || !context || epoch !== authEpoch()) return null;
 
     try {
       const response = await api.post(
@@ -86,23 +91,21 @@ async function refreshAccessToken() {
       const nextRefreshToken = String(response?.data?.refreshToken ?? "").trim();
       const user = response?.data?.user;
 
-      if (!nextToken || !nextRefreshToken) {
-        return null;
-      }
+      if (epoch !== authEpoch()) return null;
+      if (!nextToken || !nextRefreshToken || !user) throw new Error("Invalid refresh response");
 
       await setAuthSession({
         token: nextToken,
         refreshToken: nextRefreshToken,
-        user: user ?? undefined,
+        user, expectedEpoch: epoch, refreshContext: context,
       });
 
       return nextToken;
     } catch {
+      if (epoch === authEpoch()) { await logout(); unauthorizedHandler?.(); }
       return null;
-    } finally {
-      refreshPromise = null;
     }
-  })();
+  })().finally(() => { if (refreshEpoch === started) refreshPromise = null; });
 
   return refreshPromise;
 }
@@ -167,15 +170,27 @@ export function setUnauthorizedHandler(handler: (() => void) | null) {
 }
 
 api.interceptors.request.use(async (config) => {
+  const url = String(config.url ?? "");
+  if (url.includes("/api/auth/") || url === "/api/health") return config;
+  const started = authEpoch();
   const token = await getToken();
   if ((config as any).cashContext && cashContext(await getUser()) !== (config as any).cashContext) throw new Error("Cash context changed; request denied.");
   if ((config as any).cashContext) assertCashToken(token, (config as any).cashContext);
+  const epoch = authEpoch();
+  if (started !== epoch) throw new Error("Session changed; request denied");
+  if ((config as any)._sessionEpoch != null && (config as any)._sessionEpoch !== epoch) throw new Error("Session changed; request denied");
+  (config as any)._sessionEpoch = epoch;
+  if (!token || !authContext()) throw new Error("Bound login required");
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    const epoch = (response.config as any)?._sessionEpoch;
+    if (epoch != null && epoch !== authEpoch()) throw new Error("Session changed; late response discarded");
+    return response;
+  },
   async (error) => {
     const status = error?.response?.status;
     const config = error?.config ?? {};
@@ -184,10 +199,13 @@ api.interceptors.response.use(
     const isRefreshCall = reqUrl.includes(REFRESH_ENDPOINT);
     const wasRetried = Boolean((config as any)?._retry);
 
+    if (config._sessionEpoch != null && config._sessionEpoch !== authEpoch()) return Promise.reject(new Error("Session changed; late response discarded"));
+
     if (config.cashContext) return Promise.reject(error);
 
     if (status === 401 && !isLoginCall && !isRefreshCall && !wasRetried) {
       const nextToken = await refreshAccessToken();
+      if (config._sessionEpoch !== authEpoch()) return Promise.reject(new Error("Session changed; retry denied"));
       if (nextToken) {
         (config as any)._retry = true;
         config.headers = config.headers || {};

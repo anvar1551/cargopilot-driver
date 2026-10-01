@@ -5,6 +5,7 @@ import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 
 import { api } from "@/lib/api";
+import { getUser, authContext, authEpoch, subscribeAuth } from "./auth";
 
 export type DriverAlertType = "order" | "system" | "cash";
 
@@ -18,7 +19,8 @@ export type DriverAlert = {
   orderId: string | null;
 };
 
-const STORAGE_KEY = "cargopilot_driver_notifications_v2";
+const STORAGE_KEY = "cargopilot_driver_notifications_v3";
+function scopedKey() { const context = authContext(); if (!context) return null; return STORAGE_KEY + "." + Array.from(context).map(c => c.charCodeAt(0).toString(16).padStart(4, "0")).join(""); }
 const MAX_NOTIFICATIONS = 200;
 const DEFAULT_PAGE_SIZE = 30;
 
@@ -77,23 +79,25 @@ function subscribe(listener: () => void) {
 }
 
 async function readRaw() {
+  const key = scopedKey(); if (!key) return null;
   try {
     if (Platform.OS === "web" && typeof window !== "undefined") {
-      return window.localStorage.getItem(STORAGE_KEY);
+      return window.localStorage.getItem(key);
     }
-    return await SecureStore.getItemAsync(STORAGE_KEY);
+    return await SecureStore.getItemAsync(key);
   } catch {
     return null;
   }
 }
 
 async function writeRaw(value: string) {
+  const key = scopedKey(); if (!key) return;
   try {
     if (Platform.OS === "web" && typeof window !== "undefined") {
-      window.localStorage.setItem(STORAGE_KEY, value);
+      window.localStorage.setItem(key, value);
       return;
     }
-    await SecureStore.setItemAsync(STORAGE_KEY, value);
+    await SecureStore.setItemAsync(key, value);
   } catch {
     // ignore storage write errors
   }
@@ -177,11 +181,15 @@ async function fetchUnreadCount() {
 }
 
 export async function hydrateDriverNotifications() {
+  await getUser();
+  if (!authContext()) return;
+  const epoch = authEpoch();
   if (_hydrated) return;
   if (_hydratePromise) return _hydratePromise;
 
   _hydratePromise = (async () => {
     const raw = await readRaw();
+    if (epoch !== authEpoch()) return;
     if (raw) {
       try {
         const parsed = JSON.parse(raw) as {
@@ -216,6 +224,8 @@ export async function hydrateDriverNotifications() {
 }
 
 export async function syncDriverNotificationsFromServer() {
+  await getUser(); if (!authContext()) return;
+  const epoch = authEpoch();
   if (_syncPromise) return _syncPromise;
 
   _syncPromise = (async () => {
@@ -225,9 +235,11 @@ export async function syncDriverNotificationsFromServer() {
         fetchUnreadCount(),
       ]);
 
+      if (epoch !== authEpoch()) return;
       _alerts = page.items;
       _nextCursor = page.nextCursor;
       _hasMore = page.hasMore;
+      if (epoch !== authEpoch()) return;
       _serverUnreadCount = unread;
       emit();
       queuePersist();
@@ -239,11 +251,13 @@ export async function syncDriverNotificationsFromServer() {
   try {
     await _syncPromise;
   } finally {
-    _syncPromise = null;
+    if (epoch === authEpoch()) _syncPromise = null;
   }
 }
 
 export async function loadMoreDriverNotifications() {
+  if (!authContext()) return;
+  const epoch = authEpoch();
   if (_loadingMore || !_hasMore || !_nextCursor) return;
   if (_loadMorePromise) return _loadMorePromise;
 
@@ -253,6 +267,7 @@ export async function loadMoreDriverNotifications() {
   _loadMorePromise = (async () => {
     try {
       const page = await fetchNotificationsPage(_nextCursor);
+      if (epoch !== authEpoch()) return;
       _alerts = mergeNotifications(_alerts, page.items);
       _nextCursor = page.nextCursor;
       _hasMore = page.hasMore;
@@ -260,6 +275,7 @@ export async function loadMoreDriverNotifications() {
     } catch {
       // keep existing state
     } finally {
+      if (epoch !== authEpoch()) return;
       _loadingMore = false;
       emit();
     }
@@ -268,17 +284,19 @@ export async function loadMoreDriverNotifications() {
   try {
     await _loadMorePromise;
   } finally {
-    _loadMorePromise = null;
+    if (epoch === authEpoch()) _loadMorePromise = null;
   }
 }
 
 export function setDriverNotificationsUnreadCount(unreadCount: number) {
+  if (!authContext()) return;
   const value = Number(unreadCount ?? 0);
   _serverUnreadCount = Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0;
   emit();
 }
 
 export function addDriverNotification(alert: DriverAlert) {
+  if (!authContext()) return;
   const normalized = normalizeAlert(alert);
   if (!normalized) return;
 
@@ -292,6 +310,8 @@ export function addDriverNotification(alert: DriverAlert) {
 }
 
 export function markDriverNotificationRead(id: string) {
+  if (!authContext()) return;
+  const epoch = authEpoch();
   const notificationId = String(id ?? "").trim();
   if (!notificationId) return;
 
@@ -317,12 +337,14 @@ export function markDriverNotificationRead(id: string) {
       _serverUnreadCount = unread;
       emit();
     } catch {
-      await syncDriverNotificationsFromServer();
+      if (epoch === authEpoch()) await syncDriverNotificationsFromServer();
     }
   })();
 }
 
 export function markAllDriverNotificationsRead() {
+  if (!authContext()) return;
+  const epoch = authEpoch();
   const hadUnread = _alerts.some((item) => item.unread);
   if (hadUnread) {
     _alerts = _alerts.map((item) => ({ ...item, unread: false }));
@@ -334,6 +356,7 @@ export function markAllDriverNotificationsRead() {
   void (async () => {
     try {
       await api.post("/api/notifications/read-all");
+      if (epoch !== authEpoch()) return;
       _serverUnreadCount = 0;
       emit();
     } catch {
@@ -364,3 +387,8 @@ export function useDriverNotifications() {
     loadMore: loadMoreDriverNotifications,
   };
 }
+
+subscribeAuth(() => {
+  _alerts = []; _nextCursor = null; _hasMore = false; _loadingMore = false; _serverUnreadCount = null;
+  _hydrated = false; _hydratePromise = null; _syncPromise = null; _loadMorePromise = null; emit();
+});

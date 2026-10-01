@@ -4,7 +4,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { io, Socket } from "socket.io-client";
 
 import { BASE_URL, formatApiError } from "@/lib/api";
-import { getToken } from "@/lib/auth";
+import { getToken, authEpoch, authContext, subscribeAuth } from "@/lib/auth";
 import {
   addDriverNotification,
   setDriverNotificationsUnreadCount,
@@ -62,6 +62,9 @@ function invalidateDriverQueries(queryClient: QueryClient, orderId?: string | nu
 }
 
 export async function startDriverRealtime(queryClient: QueryClient) {
+  await getToken();
+  if (!authContext()) return;
+  const epoch = authEpoch();
   if (socket) return;
   if (connectingPromise) return connectingPromise;
 
@@ -73,6 +76,7 @@ export async function startDriverRealtime(queryClient: QueryClient) {
       transports: ["polling", "websocket"],
       auth: async (cb) => {
         const token = await getToken();
+        if (epoch !== authEpoch()) { next.disconnect(); return; }
         cb({ token: token ?? "" });
       },
       reconnection: true,
@@ -83,6 +87,7 @@ export async function startDriverRealtime(queryClient: QueryClient) {
     });
 
     next.on("driver:notification", (payload: DriverRealtimeNotification) => {
+      if (epoch !== authEpoch()) return;
       if (!payload?.id || !payload?.title) return;
       addDriverNotification({
         id: payload.id,
@@ -97,6 +102,7 @@ export async function startDriverRealtime(queryClient: QueryClient) {
     });
 
     next.on("driver:notifications:unread-count", (payload: DriverUnreadCountUpdate) => {
+      if (epoch !== authEpoch()) return;
       const count = Number(payload?.unreadCount ?? 0);
       if (Number.isFinite(count) && count >= 0) {
         setDriverNotificationsUnreadCount(Math.floor(count));
@@ -107,10 +113,12 @@ export async function startDriverRealtime(queryClient: QueryClient) {
     });
 
     next.on("driver:realtime:ready", () => {
+      if (epoch !== authEpoch()) return;
       void syncDriverNotificationsFromServer();
     });
 
     next.on("driver:order-updated", (payload: DriverOrderRealtimeUpdate) => {
+      if (epoch !== authEpoch()) return;
       if (!payload?.orderId) return;
       invalidateDriverQueries(queryClient, payload.orderId);
     });
@@ -125,6 +133,7 @@ export async function startDriverRealtime(queryClient: QueryClient) {
       console.warn("[driver-realtime] connect error:", message);
     });
 
+    if (epoch !== authEpoch()) { next.disconnect(); return; }
     socket = next;
   })();
 
@@ -141,3 +150,4 @@ export function stopDriverRealtime() {
   socket.disconnect();
   socket = null;
 }
+subscribeAuth(stopDriverRealtime);

@@ -368,49 +368,8 @@ export async function updateDriverOrderStatus(payload: DriverStatusUpdateInput) 
   return res.data;
 }
 
-function inferPhotoMimeType(uri: string) {
-  const clean = String(uri || "").toLowerCase();
-  if (clean.endsWith(".png")) return "image/png";
-  if (clean.endsWith(".webp")) return "image/webp";
-  if (clean.endsWith(".heic") || clean.endsWith(".heif")) return "image/heic";
-  return "image/jpeg";
-}
-
-function inferPhotoExtension(uri: string) {
-  const clean = String(uri || "").toLowerCase();
-  if (clean.endsWith(".png")) return "png";
-  if (clean.endsWith(".webp")) return "webp";
-  if (clean.endsWith(".heic")) return "heic";
-  if (clean.endsWith(".heif")) return "heif";
-  return "jpg";
-}
-
-export async function uploadDriverOrderProof(payload: DriverDeliveryProofInput) {
-  const stage = payload.stage === "pickup" ? "pickup" : "delivery";
-  const form = new FormData();
-  form.append("stage", stage);
-  form.append("signedBy", String(payload.signedBy ?? "").trim());
-  form.append("savedAt", String(payload.savedAt ?? "").trim());
-  form.append("signaturePaths", JSON.stringify(payload.signaturePaths ?? []));
-  form.append("signatureSvg", payload.signatureSvg);
-
-  const ext = inferPhotoExtension(payload.photoUri);
-  form.append(
-    "photo",
-    {
-      uri: payload.photoUri,
-      name: `${stage}-proof-${payload.orderId}.${ext}`,
-      type: inferPhotoMimeType(payload.photoUri),
-    } as any,
-  );
-
-  const res = await api.post(`/api/orders/${payload.orderId}/proofs`, form, {
-    headers: {
-      "Content-Type": "multipart/form-data",
-    },
-  });
-
-  return res.data;
+export async function uploadDriverOrderProof(_payload: DriverDeliveryProofInput): Promise<any> {
+  throw new Error("Proof upload is unavailable until the PNG contract and context-bound proof queue are supported.");
 }
 
 export async function uploadDriverDeliveryProof(payload: DriverDeliveryProofInput) {

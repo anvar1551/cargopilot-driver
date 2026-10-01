@@ -1,4 +1,5 @@
 "use client";
+import { authEpoch } from "@/lib/auth";
 
 import { Ionicons } from "@expo/vector-icons";
 import * as FileSystem from "expo-file-system/legacy";
@@ -80,6 +81,7 @@ export default function DeliveryConfirmationCard({
   const { t, locale } = useI18n();
   const { palette } = useAppTheme();
 
+  const sessionEpoch = React.useRef(authEpoch());
   const [photoUri, setPhotoUri] = React.useState<string | null>(null);
   const [signaturePaths, setSignaturePaths] = React.useState<string[]>([]);
   const [signedBy, setSignedBy] = React.useState("");
@@ -159,6 +161,7 @@ export default function DeliveryConfirmationCard({
   }, [autoOpenRequestToken, openNativeCamera, openSignatureModal, photoUri]);
 
   const saveProof = async () => {
+    if (sessionEpoch.current !== authEpoch()) return;
     if (!photoUri || !signedBy.trim() || signaturePaths.length === 0) {
       Alert.alert(stageLabel, t("orderDetails.signatureRequired"));
       return;
@@ -173,11 +176,12 @@ export default function DeliveryConfirmationCard({
         signaturePaths,
         signedBy: signedBy.trim(),
       });
+      if (sessionEpoch.current !== authEpoch()) return;
       applyRecord(saved);
-      Alert.alert(stageLabel, t("orderDetails.proofSaved"));
+      Alert.alert(stageLabel, "Saved locally in this selected context. Upload remains disabled until the proof contract and queue are migrated.");
 
       void (async () => {
-        setSyncState("syncing");
+        setSyncState("pending");
         setLastSyncError(null);
         await syncDeliveryProofQueueOnce(5);
         await refreshRecord();

@@ -3,7 +3,7 @@ import * as Location from "expo-location";
 import { AppState } from "react-native";
 
 import { api } from "@/lib/api";
-import { getUser } from "@/lib/auth";
+import { getUser, authEpoch } from "@/lib/auth";
 import {
   syncDriverLiveLocationEnabledWithServer,
   subscribeDriverLiveLocationEnabled,
@@ -127,22 +127,24 @@ function pickActiveOrderIdFromList(list: any[]) {
   return String((byPriority ?? list[0])?.id ?? "").trim() || null;
 }
 
-async function postDriverTelemetry(payload: LiveLocationPayload | null) {
+async function postDriverTelemetry(payload: LiveLocationPayload | null, epoch: string) {
+  if (epoch !== authEpoch()) return false;
   const body = payload
     ? payload
     : {
         recordedAt: new Date().toISOString(),
       };
   try {
-    await api.post("/api/drivers/telemetry", body, { timeout: 8_000 });
+    await api.post("/api/drivers/telemetry", body, { timeout: 8_000, _sessionEpoch: epoch } as any);
     return true;
-  } catch (error) {
-    console.warn("[driver-live-location] telemetry send failed:", error);
+  } catch {
+    console.warn("[driver-live-location] telemetry send failed");
     return false;
   }
 }
 
 export function useDriverLiveLocationHeartbeat() {
+  const sessionEpoch = React.useRef(authEpoch());
   const watchRef = React.useRef<Location.LocationSubscription | null>(null);
   const heartbeatTimerRef = React.useRef<ReturnType<typeof setInterval> | null>(null);
   const retryTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -191,6 +193,7 @@ export function useDriverLiveLocationHeartbeat() {
   );
 
   const scheduleRetry = React.useCallback((payload: LiveLocationPayload | null) => {
+    if (sessionEpoch.current !== authEpoch()) return;
     mergePendingPayload(payload);
     if (retryTimerRef.current) return;
 
@@ -213,6 +216,7 @@ export function useDriverLiveLocationHeartbeat() {
   }, [mergePendingPayload]);
 
   const flushTelemetry = React.useCallback(async (payload: LiveLocationPayload | null) => {
+    if (sessionEpoch.current !== authEpoch()) return;
     if (inFlightRef.current) {
       mergePendingPayload(payload);
       return;
@@ -220,7 +224,7 @@ export function useDriverLiveLocationHeartbeat() {
 
     inFlightRef.current = true;
     try {
-      const sent = await postDriverTelemetry(payload);
+      const sent = await postDriverTelemetry(payload, sessionEpoch.current);
       if (sent) {
         retryAttemptRef.current = 0;
         clearRetryTimer();
@@ -263,6 +267,7 @@ export function useDriverLiveLocationHeartbeat() {
 
     try {
       const res = await api.get("/api/orders", {
+        ...({ _sessionEpoch: sessionEpoch.current } as any),
         params: { mode: "cursor", limit: 40 },
         timeout: 8000,
       });
@@ -345,6 +350,7 @@ export function useDriverLiveLocationHeartbeat() {
         return;
       }
 
+      if (sessionEpoch.current !== authEpoch()) return;
       watchRef.current = await Location.watchPositionAsync(
         {
           accuracy: Location.Accuracy.Balanced,
@@ -354,6 +360,7 @@ export function useDriverLiveLocationHeartbeat() {
         },
         handlePosition,
       );
+      if (sessionEpoch.current !== authEpoch()) { watchRef.current.remove(); watchRef.current = null; return; }
       startedRef.current = true;
 
       void Location.getCurrentPositionAsync({
