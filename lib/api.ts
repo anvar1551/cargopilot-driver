@@ -1,7 +1,8 @@
+import { cashContext, assertCashToken } from "./cash-intent";
 import axios from "axios";
 import Constants from "expo-constants";
 import { Platform } from "react-native";
-import { getRefreshToken, getToken, logout, setAuthSession } from "./auth";
+import { getUser, getRefreshToken, getToken, logout, setAuthSession } from "./auth";
 
 function isLocalhostHost(hostname: string) {
   return hostname === "localhost" || hostname === "127.0.0.1";
@@ -167,6 +168,8 @@ export function setUnauthorizedHandler(handler: (() => void) | null) {
 
 api.interceptors.request.use(async (config) => {
   const token = await getToken();
+  if ((config as any).cashContext && cashContext(await getUser()) !== (config as any).cashContext) throw new Error("Cash context changed; request denied.");
+  if ((config as any).cashContext) assertCashToken(token, (config as any).cashContext);
   if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
@@ -180,6 +183,8 @@ api.interceptors.response.use(
     const isLoginCall = reqUrl.includes("/api/auth/login");
     const isRefreshCall = reqUrl.includes(REFRESH_ENDPOINT);
     const wasRetried = Boolean((config as any)?._retry);
+
+    if (config.cashContext) return Promise.reject(error);
 
     if (status === 401 && !isLoginCall && !isRefreshCall && !wasRetried) {
       const nextToken = await refreshAccessToken();

@@ -1,4 +1,5 @@
 "use client";
+import { cashDecimal } from "@/lib/cash-intent";
 
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -179,7 +180,8 @@ function formatDate(value?: string | null, locale?: string) {
   return d.toLocaleString(locale);
 }
 
-function formatMoney(value?: number | null, currency?: string | null, locale?: string) {
+function formatMoney(value?: number | string | null, currency?: string | null, locale?: string) {
+  if (typeof value === "string") return cashDecimal(value, currency);
   const amount = Number(value ?? 0);
   if (!Number.isFinite(amount)) return "-";
   const code = String(currency ?? "").trim().toUpperCase() || "EUR";
@@ -424,13 +426,11 @@ export default function DriverOrderDetails() {
   const cashMutation = useMutation({
     mutationFn: async (payload: {
       kind: "cod" | "service_charge";
-      amount?: number | null;
       note?: string | null;
     }) =>
       collectDriverOrderCash({
         orderId: String(order?.id ?? id ?? ""),
         kind: payload.kind,
-        amount: payload.amount ?? null,
         note: payload.note ?? null,
       }),
     onSuccess: async (_data, variables) => {
@@ -578,16 +578,8 @@ export default function DriverOrderDetails() {
     if (kind !== "cod" && kind !== "service_charge") return;
     const normalizedKind = kind as "cod" | "service_charge";
 
-    const raw = cashAmountInput.replace(",", ".").trim();
-    const parsedAmount = raw ? Number(raw) : pendingCashCollection?.expectedAmount ?? null;
-    if (parsedAmount != null && (!Number.isFinite(parsedAmount) || parsedAmount < 0)) {
-      Alert.alert(t("orderDetails.collectCash"), t("orderDetails.amountInputPlaceholder"));
-      return;
-    }
-
     cashMutation.mutate({
       kind: normalizedKind,
-      amount: parsedAmount,
       note: cashNoteInput.trim() || null,
     });
   };
@@ -1224,10 +1216,10 @@ export default function DriverOrderDetails() {
             </View>
 
             <View style={styles.formField}>
-              <Text style={styles.label}>{t("orderDetails.amountInputLabel")}</Text>
+              <Text style={styles.label}>{"Amount due (read only)"}</Text>
               <TextInput
                 value={cashAmountInput}
-                onChangeText={setCashAmountInput}
+                editable={false}
                 keyboardType="decimal-pad"
                 placeholder={t("orderDetails.amountInputPlaceholder")}
                 placeholderTextColor="#94A3B8"

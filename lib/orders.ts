@@ -1,3 +1,4 @@
+import { collectCash } from "./cash";
 import { api } from "./api";
 
 export type OrdersResponse = {
@@ -416,39 +417,8 @@ export async function uploadDriverDeliveryProof(payload: DriverDeliveryProofInpu
   return uploadDriverOrderProof({ ...payload, stage: "delivery" });
 }
 
-export async function collectDriverOrderCash(payload: {
-  orderId: string;
-  kind: "cod" | "service_charge";
-  amount?: number | null;
-  note?: string | null;
-}) {
-  const body = {
-    kind: payload.kind,
-    amount: payload.amount ?? null,
-    note: payload.note ?? null,
-  };
-
-  try {
-    const res = await api.post(`/api/orders/${payload.orderId}/cash/collect`, body);
-    return res.data;
-  } catch (error: any) {
-    const status = Number(error?.response?.status ?? 0);
-
-    if (status === 404) {
-      // Legacy fallback for older environments that mounted this route differently.
-      try {
-        const legacy = await api.post("/api/orders/cash/collect", {
-          orderId: payload.orderId,
-          ...body,
-        });
-        return legacy.data;
-      } catch {
-        // Keep original not-found as the primary error for clearer debugging.
-      }
-    }
-
-    throw error;
-  }
+export async function collectDriverOrderCash(payload: { orderId: string; kind: "cod" | "service_charge"; note?: string | null }) {
+  return collectCash(payload);
 }
 
 /** Resolves scanned/typed token by searching order id, order number, or parcel code. */
