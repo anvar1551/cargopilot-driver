@@ -1,5 +1,5 @@
 "use client";
-import { authEpoch } from "@/lib/auth";
+import { authEpoch, authContext } from "@/lib/auth";
 
 import { Ionicons } from "@expo/vector-icons";
 import * as FileSystem from "expo-file-system/legacy";
@@ -19,15 +19,16 @@ import {
 } from "react-native";
 
 import { useI18n } from "@/components/i18n/I18nProvider";
+import ProofPhotoRaster from "@/components/delivery/ProofPhotoRaster";
+import { persistProofPng, proofQueue, readProofs } from "@/lib/proof-storage";
+import { PROOF_MAX_BYTES } from "@/lib/proof-intent";
 import SignaturePad from "@/components/delivery/SignaturePad";
 import { useAppTheme } from "@/components/theme/ThemeProvider";
 import {
   type DeliveryConfirmationRecord,
   type DeliveryProofStage,
-  getDeliveryConfirmation,
-  saveDeliveryConfirmation,
 } from "@/lib/deliveryConfirmations";
-import { syncDeliveryProofQueueOnce } from "@/lib/deliveryProofSync";
+
 
 type Props = {
   orderId: string;
@@ -35,31 +36,6 @@ type Props = {
   required?: boolean;
   autoOpenRequestToken?: number | null;
 };
-
-function inferImageExtension(uri: string) {
-  const clean = String(uri ?? "").toLowerCase();
-  if (clean.endsWith(".png")) return "png";
-  if (clean.endsWith(".webp")) return "webp";
-  if (clean.endsWith(".heic")) return "heic";
-  if (clean.endsWith(".heif")) return "heif";
-  return "jpg";
-}
-
-async function persistPhotoLocally(uri: string, orderId: string, stage: DeliveryProofStage) {
-  if (!uri) return uri;
-  const docDir = FileSystem.documentDirectory;
-  if (!docDir) return uri;
-  try {
-    const root = `${docDir}proofs`;
-    await FileSystem.makeDirectoryAsync(root, { intermediates: true });
-    const extension = inferImageExtension(uri);
-    const target = `${root}/${orderId}-${stage}-${Date.now()}.${extension}`;
-    await FileSystem.copyAsync({ from: uri, to: target });
-    return target;
-  } catch {
-    return uri;
-  }
-}
 
 async function trySaveToPhoneGallery(uri: string) {
   if (Platform.OS === "web") return;
@@ -72,7 +48,11 @@ async function trySaveToPhoneGallery(uri: string) {
   }
 }
 
-export default function DeliveryConfirmationCard({
+export default function DeliveryConfirmationCard(props: Props) {
+  return <ProofCard key={`${authEpoch()}:${props.orderId}:${props.stage ?? "delivery"}`} {...props} />;
+}
+
+function ProofCard({
   orderId,
   stage = "delivery",
   required = false,
@@ -82,6 +62,12 @@ export default function DeliveryConfirmationCard({
   const { palette } = useAppTheme();
 
   const sessionEpoch = React.useRef(authEpoch());
+  const busy = React.useRef(false);
+  const cameraBusy = React.useRef(false);
+  const alive = React.useRef(true);
+  React.useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const [capture, setCapture] = React.useState<{ uri: string; width: number; height: number; capturedAt: string } | null>(null);
+  const [capturedAt, setCapturedAt] = React.useState<string | null>(null);
   const [photoUri, setPhotoUri] = React.useState<string | null>(null);
   const [signaturePaths, setSignaturePaths] = React.useState<string[]>([]);
   const [signedBy, setSignedBy] = React.useState("");
@@ -113,16 +99,22 @@ export default function DeliveryConfirmationCard({
   }, []);
 
   const refreshRecord = React.useCallback(async () => {
-    const existing = await getDeliveryConfirmation(orderId, stage);
-    applyRecord(existing);
+    const existing = (await readProofs()).find(r => r.orderId === orderId && r.stage === stage);
+    if (!alive.current || sessionEpoch.current !== authEpoch()) return;
+    if (existing) setCapturedAt(existing.clientCapturedAt);
+    applyRecord(existing ? { ...existing, savedAt: existing.clientCapturedAt, syncState: existing.state === "confirmed" ? "synced" : existing.state === "pending" ? "pending" : "failed", syncAttempts: existing.state === "pending" ? 0 : 1, lastSyncAt: existing.serverReceivedAt ?? null, lastSyncError: existing.state === "attempted" ? "Outcome uncertain. Do not retry or replace this proof; reconcile with support." : existing.state === "rejected" ? "Rejected before upload. Review assignment and permission." : null, uploadedPhotoKey: null, uploadedSignatureKey: null } : null);
   }, [applyRecord, orderId, stage]);
 
   React.useEffect(() => {
-    void refreshRecord();
+    void refreshRecord().catch(() => { if (alive.current && sessionEpoch.current === authEpoch()) setLastSyncError("Local proof storage unavailable"); });
   }, [refreshRecord]);
 
   const openNativeCamera = React.useCallback(async () => {
+    if (!alive.current || sessionEpoch.current !== authEpoch() || busy.current || cameraBusy.current || capture || savedAt) return;
+    cameraBusy.current = true;
+    try {
     const permission = await ImagePicker.requestCameraPermissionsAsync();
+    if (!alive.current || sessionEpoch.current !== authEpoch()) return;
     if (!permission.granted) {
       Alert.alert(stageLabel, t("orderDetails.cameraPermissionNeeded"));
       return;
@@ -134,20 +126,26 @@ export default function DeliveryConfirmationCard({
       allowsEditing: false,
       exif: false,
     });
-    if (result.canceled) return;
+    if (result.canceled || !alive.current || sessionEpoch.current !== authEpoch()) return;
 
     const asset = result.assets?.[0];
     if (!asset?.uri) return;
 
-    const persistedUri = await persistPhotoLocally(asset.uri, orderId, stage);
-    setPhotoUri(persistedUri);
-    await trySaveToPhoneGallery(persistedUri);
-  }, [orderId, stage, stageLabel, t]);
+    const info = await FileSystem.getInfoAsync(asset.uri);
+    if (!alive.current || sessionEpoch.current !== authEpoch()) return;
+    if (!info.exists || info.isDirectory || info.size > PROOF_MAX_BYTES || !asset.width || !asset.height || asset.width > 4096 || asset.height > 4096 || asset.width * asset.height > 4_000_000 || Platform.OS === "web") {
+      Alert.alert(stageLabel, "Capture a smaller raster photo (at most 4 million pixels and 6 MiB). Native capture is required."); return;
+    }
+    setCapture({ uri: asset.uri, width: asset.width, height: asset.height, capturedAt: new Date().toISOString() });
+    } catch { if (alive.current && sessionEpoch.current === authEpoch()) Alert.alert(stageLabel, "Camera capture failed. Nothing queued."); }
+    finally { cameraBusy.current = false; }
+  }, [capture, savedAt, stageLabel, t]);
 
   const openSignatureModal = React.useCallback(() => {
+    if (savedAt || busy.current || !alive.current || sessionEpoch.current !== authEpoch()) return;
     setSignatureDraftPaths(signaturePaths);
     setSignatureModalOpen(true);
-  }, [signaturePaths]);
+  }, [savedAt, signaturePaths]);
 
   React.useEffect(() => {
     if (!autoOpenRequestToken) return;
@@ -161,42 +159,35 @@ export default function DeliveryConfirmationCard({
   }, [autoOpenRequestToken, openNativeCamera, openSignatureModal, photoUri]);
 
   const saveProof = async () => {
-    if (sessionEpoch.current !== authEpoch()) return;
-    if (!photoUri || !signedBy.trim() || signaturePaths.length === 0) {
-      Alert.alert(stageLabel, t("orderDetails.signatureRequired"));
-      return;
-    }
-
-    setSaving(true);
+    if (!alive.current || sessionEpoch.current !== authEpoch() || busy.current) return;
+    if (!photoUri || !capturedAt || !signedBy.trim() || !signaturePaths.length) { Alert.alert(stageLabel, t("orderDetails.signatureRequired")); return; }
+    busy.current = true; setSaving(true);
+    const epoch = sessionEpoch.current;
     try {
-      const saved = await saveDeliveryConfirmation({
-        orderId,
-        stage,
-        photoUri,
-        signaturePaths,
-        signedBy: signedBy.trim(),
-      });
-      if (sessionEpoch.current !== authEpoch()) return;
-      applyRecord(saved);
-      Alert.alert(stageLabel, "Saved locally in this selected context. Upload remains disabled until the proof contract and queue are migrated.");
-
-      void (async () => {
-        setSyncState("pending");
-        setLastSyncError(null);
-        await syncDeliveryProofQueueOnce(5);
-        await refreshRecord();
-      })();
-    } catch {
-      Alert.alert(stageLabel, t("orderDetails.proofSaveFailed"));
-    } finally {
-      setSaving(false);
-    }
+      const context = authContext(); if (!context) throw Error("Bound login required");
+      const id = photoUri.split("/").pop()!.replace(/\.png$/, "");
+      if (!savedAt) await proofQueue.enqueue({ version: 3, context, id, orderId, stage, photoUri, signaturePaths: [...signaturePaths], signedBy: signedBy.trim(), clientCapturedAt: capturedAt, state: "pending" });
+      if (!alive.current || epoch !== authEpoch()) return;
+      Alert.alert(stageLabel, "Saved durably in this selected context. Upload is not yet confirmed.");
+      await proofQueue.send(id);
+      if (alive.current && epoch === authEpoch()) await refreshRecord();
+    } catch { if (alive.current && epoch === authEpoch()) Alert.alert(stageLabel, "Proof could not be queued or confirmed. Existing intent is retained; do not recapture after an uncertain upload."); }
+    finally { busy.current = false; if (alive.current && epoch === authEpoch()) setSaving(false); }
   };
 
   const hasProof = Boolean(photoUri && signaturePaths.length > 0 && signedBy.trim());
 
   return (
     <View style={[styles.card, { backgroundColor: palette.cardGlass, borderColor: palette.border }]}>
+      {capture && <ProofPhotoRaster key={capture.uri} uri={capture.uri} width={capture.width} height={capture.height} done={value => {
+        if (!alive.current || sessionEpoch.current !== authEpoch()) return;
+        const original = capture; setCapture(null);
+        if (!value || !alive.current || sessionEpoch.current !== authEpoch()) { if (alive.current && sessionEpoch.current === authEpoch()) Alert.alert(stageLabel, "PNG conversion failed. Nothing queued."); return; }
+        void persistProofPng(value, sessionEpoch.current).then(uri => {
+          if (!alive.current || sessionEpoch.current !== authEpoch()) return;
+          setPhotoUri(uri); setCapturedAt(original.capturedAt); void trySaveToPhoneGallery(uri);
+        }).catch(() => { if (alive.current && sessionEpoch.current === authEpoch()) Alert.alert(stageLabel, "Durable photo persistence failed. Nothing queued."); });
+      }} />}
       <View style={styles.headerRow}>
         <View style={{ flex: 1 }}>
           <Text style={[styles.title, { color: palette.text }]}>{stageLabel}</Text>
@@ -299,19 +290,15 @@ export default function DeliveryConfirmationCard({
               : syncState === "syncing"
                 ? t("orderDetails.savedSyncing")
                 : syncState === "failed"
-                  ? t("orderDetails.savedNeedsRetry")
+                  ? "Rejected or uncertain; review before any new action"
                   : t("orderDetails.savedLocally")}
           </Text>
           <Text style={[styles.savedAt, { color: palette.textMuted }]}>
-            {t("orderDetails.savedAt", {
-              value: new Date(savedAt).toLocaleString(locale),
-            })}
+            Client capture time: {new Date(savedAt).toLocaleString(locale)}
           </Text>
           {lastSyncAt ? (
             <Text style={[styles.savedAt, { color: palette.textMuted }]}>
-              {t("orderDetails.syncedAt", {
-                value: new Date(lastSyncAt).toLocaleString(locale),
-              })}
+              Server receipt time: {new Date(lastSyncAt).toLocaleString(locale)}
             </Text>
           ) : null}
           {syncState === "failed" && lastSyncError ? (
@@ -330,7 +317,7 @@ export default function DeliveryConfirmationCard({
 
       <Pressable
         onPress={saveProof}
-        disabled={saving}
+        disabled={saving || Boolean(savedAt && syncState !== "pending")}
         style={[
           styles.saveBtn,
           { backgroundColor: palette.primary },
@@ -385,7 +372,7 @@ export default function DeliveryConfirmationCard({
             <SignaturePad
               paths={signatureDraftPaths}
               onChange={setSignatureDraftPaths}
-              height={600}
+              height={320}
               strokeColor={palette.primary}
               style={[styles.signatureBoard, { borderColor: palette.border, backgroundColor: palette.backgroundSoft }]}
             />
