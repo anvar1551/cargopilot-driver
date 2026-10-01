@@ -17,12 +17,19 @@ export async function readProofs(): Promise<ProofIntent[]> {
   if (!Array.isArray(records) || records.length > 50 || records.some(r => r.version !== 3 || r.context !== authContext())) throw Error("Invalid local proof ownership");
   return records;
 }
-export async function verifyProofFile(uri: string) {
+export async function verifyProofFile(uri: string, expectedMd5?: string) {
   const root = FileSystem.documentDirectory;
   if (!root || !uri.startsWith(`${root}proof-v3/`) || uri.includes("..") || !uri.endsWith(".png")) throw Error("Durable PNG file required");
-  const info = await FileSystem.getInfoAsync(uri);
+  const info = await FileSystem.getInfoAsync(uri, { md5: true });
   if (!info.exists || info.isDirectory || info.size > PROOF_MAX_BYTES || !info.size) throw Error("Proof file unavailable or oversized");
+  if (expectedMd5 && info.md5 !== expectedMd5) throw Error("Immutable proof file changed");
   pngBounds(await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 }));
+}
+export async function proofPhotoMd5(uri: string) {
+  await verifyProofFile(uri);
+  const info = await FileSystem.getInfoAsync(uri, { md5: true });
+  if (!info.exists || !/^[a-f0-9]{32}$/.test(info.md5 ?? "")) throw Error("Proof file integrity unavailable");
+  return info.md5!;
 }
 export async function persistProofPng(base64: string, epoch: string) {
   if (Platform.OS === "web") throw Error("Durable native proof capture is required; web capture is unavailable");
@@ -48,10 +55,13 @@ export const proofQueue = createProofQueue({
     const response = await api.get(`/api/orders/${encodeURIComponent(record.orderId)}`, { _sessionEpoch: epoch } as any);
     const order = response.data?.order ?? response.data;
     if (order?.id !== record.orderId || (order?.assignedDriver?.id ?? order?.assignedDriverId) !== user.id) throw Error("Assigned order required");
+    const capability = await api.get(`/api/orders/${encodeURIComponent(record.orderId)}/proof-submission-capability`, { _sessionEpoch: epoch } as any);
+    if (capability.data?.contract !== "proof-submission-v1") throw Error("Durable proof backend required");
     // Current parent read authorization is server-owned; POST rechecks update scope before reading multipart or storage effects.
   },
   upload: async (record, epoch) => {
     const form = new FormData();
+    form.append("submissionId", record.submissionId!);
     form.append("stage", record.stage); form.append("signedBy", record.signedBy);
     form.append("signaturePaths", JSON.stringify(record.signaturePaths));
     form.append("clientCapturedAt", record.clientCapturedAt);

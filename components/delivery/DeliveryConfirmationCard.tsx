@@ -20,7 +20,7 @@ import {
 
 import { useI18n } from "@/components/i18n/I18nProvider";
 import ProofPhotoRaster from "@/components/delivery/ProofPhotoRaster";
-import { persistProofPng, proofQueue, readProofs } from "@/lib/proof-storage";
+import { persistProofPng, proofPhotoMd5, proofQueue, readProofs } from "@/lib/proof-storage";
 import { PROOF_MAX_BYTES } from "@/lib/proof-intent";
 import SignaturePad from "@/components/delivery/SignaturePad";
 import { useAppTheme } from "@/components/theme/ThemeProvider";
@@ -102,7 +102,7 @@ function ProofCard({
     const existing = (await readProofs()).find(r => r.orderId === orderId && r.stage === stage);
     if (!alive.current || sessionEpoch.current !== authEpoch()) return;
     if (existing) setCapturedAt(existing.clientCapturedAt);
-    applyRecord(existing ? { ...existing, savedAt: existing.clientCapturedAt, syncState: existing.state === "confirmed" ? "synced" : existing.state === "pending" ? "pending" : "failed", syncAttempts: existing.state === "pending" ? 0 : 1, lastSyncAt: existing.serverReceivedAt ?? null, lastSyncError: existing.state === "attempted" ? "Outcome uncertain. Do not retry or replace this proof; reconcile with support." : existing.state === "rejected" ? "Rejected before upload. Review assignment and permission." : null, uploadedPhotoKey: null, uploadedSignatureKey: null } : null);
+    applyRecord(existing ? { ...existing, savedAt: existing.clientCapturedAt, syncState: existing.state === "confirmed" ? "synced" : existing.state === "pending" ? "pending" : "failed", syncAttempts: existing.state === "pending" ? 0 : 1, lastSyncAt: existing.serverReceivedAt ?? null, lastSyncError: existing.state === "attempted" ? "Outcome uncertain. Retry this exact submission only; never recapture or replace it. Incomplete server work requires support reconciliation." : existing.state === "rejected" ? "Rejected before upload. Review assignment and permission." : null, uploadedPhotoKey: null, uploadedSignatureKey: null } : null);
   }, [applyRecord, orderId, stage]);
 
   React.useEffect(() => {
@@ -166,12 +166,12 @@ function ProofCard({
     try {
       const context = authContext(); if (!context) throw Error("Bound login required");
       const id = photoUri.split("/").pop()!.replace(/\.png$/, "");
-      if (!savedAt) await proofQueue.enqueue({ version: 3, context, id, orderId, stage, photoUri, signaturePaths: [...signaturePaths], signedBy: signedBy.trim(), clientCapturedAt: capturedAt, state: "pending" });
+      if (!savedAt) await proofQueue.enqueue({ version: 3, context, id, submissionId: id, photoMd5: await proofPhotoMd5(photoUri), orderId, stage, photoUri, signaturePaths: [...signaturePaths], signedBy: signedBy.trim(), clientCapturedAt: capturedAt, state: "pending" });
       if (!alive.current || epoch !== authEpoch()) return;
       Alert.alert(stageLabel, "Saved durably in this selected context. Upload is not yet confirmed.");
       await proofQueue.send(id);
       if (alive.current && epoch === authEpoch()) await refreshRecord();
-    } catch { if (alive.current && epoch === authEpoch()) Alert.alert(stageLabel, "Proof could not be queued or confirmed. Existing intent is retained; do not recapture after an uncertain upload."); }
+    } catch { if (alive.current && epoch === authEpoch()) Alert.alert(stageLabel, "Proof could not be queued or confirmed. Existing intent is retained. Retry only this exact submission; do not recapture after an uncertain upload."); }
     finally { busy.current = false; if (alive.current && epoch === authEpoch()) setSaving(false); }
   };
 
@@ -290,7 +290,7 @@ function ProofCard({
               : syncState === "syncing"
                 ? t("orderDetails.savedSyncing")
                 : syncState === "failed"
-                  ? "Rejected or uncertain; review before any new action"
+                  ? "Rejected or uncertain; keep the original intent"
                   : t("orderDetails.savedLocally")}
           </Text>
           <Text style={[styles.savedAt, { color: palette.textMuted }]}>
@@ -317,7 +317,7 @@ function ProofCard({
 
       <Pressable
         onPress={saveProof}
-        disabled={saving || Boolean(savedAt && syncState !== "pending")}
+        disabled={saving || Boolean(savedAt && syncState === "synced")}
         style={[
           styles.saveBtn,
           { backgroundColor: palette.primary },

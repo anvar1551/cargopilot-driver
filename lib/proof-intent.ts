@@ -1,7 +1,7 @@
 // Client persistence/replay containment. Server order authorization and decoding remain authority.
 export const PROOF_MAX_BYTES = 6 * 1024 * 1024;
 export type ProofIntent = {
-  version: 3; context: string; id: string; orderId: string; stage: "pickup" | "delivery";
+  version: 3; submissionId?: string; photoMd5?: string; context: string; id: string; orderId: string; stage: "pickup" | "delivery";
   photoUri: string; signaturePaths: string[]; signedBy: string; clientCapturedAt: string;
   state: "pending" | "attempted" | "rejected" | "confirmed"; serverReceivedAt?: string;
 };
@@ -29,7 +29,7 @@ export function validateStrokes(paths: string[]) {
 }
 export type ProofDependencies = {
   context(): string | null; epoch(): string; read(): Promise<ProofIntent[]>;
-  write(records: ProofIntent[]): Promise<void>; verifyFile(uri: string): Promise<void>;
+  write(records: ProofIntent[]): Promise<void>; verifyFile(uri: string, expectedMd5?: string): Promise<void>;
   authorize(record: ProofIntent, epoch: string): Promise<void>;
   upload(record: ProofIntent, epoch: string): Promise<any>;
 };
@@ -45,8 +45,8 @@ export function createProofQueue(d: ProofDependencies) {
   return {
     enqueue: (record: ProofIntent) => locked(async () => {
       const epoch = d.epoch(); guard(record.context, epoch);
-      if (record.version !== 3 || record.state !== "pending" || !/^[a-zA-Z0-9-]{1,100}$/.test(record.id) || !record.orderId || !["pickup","delivery"].includes(record.stage) || !record.signedBy.trim() || record.signedBy.length > 120 || /[\x00-\x1f\x7f]/.test(record.signedBy) || !Number.isFinite(Date.parse(record.clientCapturedAt))) throw Error("Invalid proof intent");
-      validateStrokes(record.signaturePaths); await d.verifyFile(record.photoUri); guard(record.context, epoch);
+      if (record.version !== 3 || record.submissionId !== record.id || !/^[a-f0-9]{32}$/.test(record.photoMd5 ?? "") || record.state !== "pending" || !/^[a-zA-Z0-9-]{1,100}$/.test(record.id) || !record.orderId || !["pickup","delivery"].includes(record.stage) || !record.signedBy.trim() || record.signedBy.length > 120 || /[\x00-\x1f\x7f]/.test(record.signedBy) || !Number.isFinite(Date.parse(record.clientCapturedAt))) throw Error("Invalid proof intent");
+      validateStrokes(record.signaturePaths); await d.verifyFile(record.photoUri, record.photoMd5); guard(record.context, epoch);
       const records = await d.read(); guard(record.context, epoch);
       if (records.some(r => r.id === record.id || (r.orderId === record.orderId && r.stage === record.stage))) throw Error("Existing proof intent requires reconciliation; do not replace it");
       if (records.length >= 50) throw Error("Local proof capacity reached");
@@ -57,13 +57,14 @@ export function createProofQueue(d: ProofDependencies) {
       const records = await d.read(); guard(context, epoch);
       const record = records.find(r => r.id === id);
       if (!record || record.version !== 3 || record.context !== context) throw Error("Proof ownership unavailable");
-      if (record.state !== "pending") return record; // Crash/timeout after attempt is never replayed.
-      try { validateStrokes(record.signaturePaths); await d.verifyFile(record.photoUri); await d.authorize(record, epoch); guard(context, epoch); }
-      catch { guard(context, epoch); record.state = "rejected"; await persist(records, context, epoch); return record; }
+      if (record.state === "confirmed") return record;
+      if (record.submissionId !== record.id || !record.photoMd5) return record; // Pre-idempotency attempted work stays quarantined.
+      try { validateStrokes(record.signaturePaths); await d.verifyFile(record.photoUri, record.photoMd5); await d.authorize(record, epoch); guard(context, epoch); }
+      catch { guard(context, epoch); if (record.state === "pending") record.state = "rejected"; await persist(records, context, epoch); return record; }
       record.state = "attempted"; await persist(records, context, epoch);
       try {
         const result = await d.upload(record, epoch); guard(context, epoch);
-        if (result?.success !== true || result?.proof?.orderId !== record.orderId || result?.proof?.stage !== record.stage || !result?.proof?.photo?.key || !result?.proof?.signature?.key || !Number.isFinite(Date.parse(result?.proof?.savedAt))) throw Error("Unconfirmed proof response");
+        if (result?.success !== true || result?.proof?.submissionId !== record.submissionId || result?.proof?.orderId !== record.orderId || result?.proof?.stage !== record.stage || !result?.proof?.photo?.key || !result?.proof?.signature?.key || !Number.isFinite(Date.parse(result?.proof?.savedAt))) throw Error("Unconfirmed proof response");
         record.state = "confirmed"; record.serverReceivedAt = result.proof.savedAt;
         await persist(records, context, epoch); return record;
       } catch { guard(context, epoch); return { ...record, state: "attempted" as const }; }
