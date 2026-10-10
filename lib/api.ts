@@ -177,6 +177,7 @@ api.interceptors.request.use(async (config) => {
   if ((config as any).cashContext && cashContext(await getUser()) !== (config as any).cashContext) throw new Error("Cash context changed; request denied.");
   if ((config as any).cashContext) assertCashToken(token, (config as any).cashContext);
   if ((config as any).proofContext && (config as any).proofContext !== authContext()) throw new Error("Proof context changed; request denied");
+  if ((config as any).workContext && (config as any).workContext !== authContext()) throw new Error("Work context changed; request denied");
   const epoch = authEpoch();
   if (started !== epoch) throw new Error("Session changed; request denied");
   if ((config as any)._sessionEpoch != null && (config as any)._sessionEpoch !== epoch) throw new Error("Session changed; request denied");
@@ -202,7 +203,7 @@ api.interceptors.response.use(
 
     if (config._sessionEpoch != null && config._sessionEpoch !== authEpoch()) return Promise.reject(new Error("Session changed; late response discarded"));
 
-    if (config.cashContext || config.proofContext) return Promise.reject(error);
+    if (config.cashContext || config.proofContext || config.workContext) return Promise.reject(error);
 
     if (status === 401 && !isLoginCall && !isRefreshCall && !wasRetried) {
       const nextToken = await refreshAccessToken();

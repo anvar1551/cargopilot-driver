@@ -1,3 +1,5 @@
+> Historical implementation/evidence baseline. Current My work uses the restricted driver-work/proof-capability preflight, not shipment.update or generic order detail. Durable submission/file safeguards remain. See [My_Work_Integration.md](My_Work_Integration.md) for current contracts and remaining native/device limits.
+
 # Durable proof retry follow-up
 
 Baseline driver checkpoint: 61391e5ae8692cf1a6c4e5b6f9283b7041820853. Backend baseline: e6338dcbbc6726ae7210044e00d06b43fba5c3cc. This follow-up remains uncommitted; Driver_Proof_Compatibility.md describes the prior checkpoint's no-replay policy.

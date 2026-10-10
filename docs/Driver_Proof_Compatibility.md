@@ -1,3 +1,5 @@
+> Historical implementation/evidence baseline. Current My work uses the restricted driver-work/proof-capability preflight, not shipment.update or generic order detail. Durable submission/file safeguards remain. See [My_Work_Integration.md](My_Work_Integration.md) for current contracts and remaining native/device limits.
+
 # Bounded driver proof compatibility
 
 ## Scope and plan

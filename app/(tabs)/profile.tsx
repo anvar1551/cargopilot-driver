@@ -2,7 +2,6 @@
 
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useQuery } from "@tanstack/react-query";
 import * as React from "react";
 import {
   Animated,
@@ -31,8 +30,6 @@ import {
   subscribeDriverLiveLocationEnabled,
 } from "../../lib/driverPresence";
 import { getLocaleLabel } from "../../lib/i18n/labels";
-import { fetchDriverOrders, summarizeDriverCash } from "../../lib/orders";
-import { useAdaptiveRefetchInterval } from "../../lib/queryPolicy";
 
 function initials(name?: string | null) {
   if (!name) return "U";
@@ -42,13 +39,6 @@ function initials(name?: string | null) {
     .join("")
     .slice(0, 2)
     .toUpperCase();
-}
-
-function formatMoney(value: number, locale: string) {
-  return new Intl.NumberFormat(locale, {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(value || 0);
 }
 
 export default function Profile() {
@@ -62,13 +52,6 @@ export default function Profile() {
   const [biometricAvailable, setBiometricAvailable] = React.useState(false);
   const [biometricPending, setBiometricPending] = React.useState(false);
   const fadeAnim = React.useRef(new Animated.Value(0)).current;
-  const refetchInterval = useAdaptiveRefetchInterval(180_000);
-
-  const cashQuery = useQuery({
-    queryKey: ["driver-profile-cash"],
-    queryFn: () => fetchDriverOrders({ q: "", limit: 120, mode: "cursor" }),
-    refetchInterval,
-  });
 
   React.useEffect(() => {
     (async () => {
@@ -142,11 +125,6 @@ export default function Profile() {
     router.replace("/(auth)/login");
   };
 
-  const cashList = React.useMemo(
-    () => (Array.isArray(cashQuery.data) ? cashQuery.data : (cashQuery.data?.orders ?? [])),
-    [cashQuery.data],
-  );
-  const cashSummary = React.useMemo(() => summarizeDriverCash(cashList), [cashList]);
   const themeModes: { key: AppThemeMode; label: string }[] = [
     { key: "system", label: t("profile.themeSystem") },
     { key: "light", label: t("profile.themeLight") },
@@ -187,12 +165,12 @@ export default function Profile() {
           <View style={styles.heroStatsRow}>
             <View style={styles.heroStat}>
               <Text style={styles.heroStatLabel}>{t("profile.cashOnHand")}</Text>
-              <Text style={styles.heroStatValue}>{formatMoney(cashSummary.heldAmount, locale)}</Text>
+              <Text style={styles.heroStatValue}>{"Unavailable"}</Text>
             </View>
             <View style={styles.heroDivider} />
             <View style={styles.heroStat}>
               <Text style={styles.heroStatLabel}>{t("profile.cashToCollect")}</Text>
-              <Text style={styles.heroStatValue}>{formatMoney(cashSummary.expectedAmount, locale)}</Text>
+              <Text style={styles.heroStatValue}>{"Unavailable"}</Text>
             </View>
           </View>
         </View>
@@ -342,14 +320,14 @@ export default function Profile() {
         <View style={styles.cashRow}>
           <View style={[styles.cashCell, { backgroundColor: palette.backgroundSoft, borderColor: palette.border }]}>
             <Text style={[styles.cashLabel, { color: palette.textMuted }]}>{t("profile.cashOnHand")}</Text>
-            <Text style={[styles.cashValue, { color: palette.text }]}>{formatMoney(cashSummary.heldAmount, locale)}</Text>
-            <Text style={[styles.cashHint, { color: palette.textMuted }]}>{t("profile.cashItemsHeld")}: {cashSummary.heldCount}</Text>
+            <Text style={[styles.cashValue, { color: palette.text }]}>{"Unavailable"}</Text>
+            <Text style={[styles.cashHint, { color: palette.textMuted }]}>{t("profile.cashItemsHeld")}: {"Not integrated"}</Text>
           </View>
 
           <View style={[styles.cashCell, { backgroundColor: palette.backgroundSoft, borderColor: palette.border }]}>
             <Text style={[styles.cashLabel, { color: palette.textMuted }]}>{t("profile.cashToCollect")}</Text>
-            <Text style={[styles.cashValue, { color: palette.text }]}>{formatMoney(cashSummary.expectedAmount, locale)}</Text>
-            <Text style={[styles.cashHint, { color: palette.textMuted }]}>{t("profile.cashItemsExpected")}: {cashSummary.expectedCount}</Text>
+            <Text style={[styles.cashValue, { color: palette.text }]}>{"Unavailable"}</Text>
+            <Text style={[styles.cashHint, { color: palette.textMuted }]}>{t("profile.cashItemsExpected")}: {"Not integrated"}</Text>
           </View>
         </View>
       </View>

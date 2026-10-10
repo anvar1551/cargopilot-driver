@@ -34,6 +34,7 @@ type Props = {
   orderId: string;
   stage?: DeliveryProofStage;
   required?: boolean;
+  onConfirmed?: () => void;
   autoOpenRequestToken?: number | null;
 };
 
@@ -56,6 +57,7 @@ function ProofCard({
   orderId,
   stage = "delivery",
   required = false,
+  onConfirmed,
   autoOpenRequestToken = null,
 }: Props) {
   const { t, locale } = useI18n();
@@ -169,7 +171,8 @@ function ProofCard({
       if (!savedAt) await proofQueue.enqueue({ version: 3, context, id, submissionId: id, photoMd5: await proofPhotoMd5(photoUri), orderId, stage, photoUri, signaturePaths: [...signaturePaths], signedBy: signedBy.trim(), clientCapturedAt: capturedAt, state: "pending" });
       if (!alive.current || epoch !== authEpoch()) return;
       Alert.alert(stageLabel, "Saved durably in this selected context. Upload is not yet confirmed.");
-      await proofQueue.send(id);
+      const confirmed = await proofQueue.send(id);
+      if (confirmed.state === "confirmed" && alive.current && epoch === authEpoch()) onConfirmed?.();
       if (alive.current && epoch === authEpoch()) await refreshRecord();
     } catch { if (alive.current && epoch === authEpoch()) Alert.alert(stageLabel, "Proof could not be queued or confirmed. Existing intent is retained. Retry only this exact submission; do not recapture after an uncertain upload."); }
     finally { busy.current = false; if (alive.current && epoch === authEpoch()) setSaving(false); }

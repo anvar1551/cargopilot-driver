@@ -79,11 +79,11 @@ test('native persistence adapter verifies file readback and rejects transient UR
   const uri=await adapter.persistProofPng(png().toString('base64'),'1');await adapter.verifyProofFile(uri);await assert.rejects(adapter.verifyProofFile('file:///cache/camera.png'));
   fail=true;await assert.rejects(adapter.persistProofPng(png().toString('base64'),'1'));
 });
-test('actual native adapter reloads the projected assigned driver and rejects wrong order/actor',async()=>{
+test('actual native adapter uses server-authorized stage and rejects wrong order, denied actor/permission or capability',async()=>{
   for (const invalid of [null,'order','actor','permission','capability']) {
     const secure=new Map(), files=new Map();let posts=0;
     const native={documentDirectory:'file:///owned/',EncodingType:{Base64:'base64'},makeDirectoryAsync:async()=>{},getInfoAsync:async uri=>files.has(uri)?{exists:true,isDirectory:false,size:45,md5:'a'.repeat(32)}:{exists:false},writeAsStringAsync:async(uri,value)=>files.set(uri,value),readAsStringAsync:async uri=>files.get(uri)};
-    const adapter=load('lib/proof-storage.ts',{'expo-file-system/legacy':native,'expo-secure-store':{getItemAsync:async k=>secure.get(k),setItemAsync:async(k,v)=>secure.set(k,v)},'react-native':{Platform:{OS:'android'}},'./api':{api:{get:async url=>url.endsWith('proof-submission-capability')?{data:{contract:invalid==='capability'?'legacy':'proof-submission-v1'}}:({data:{id:invalid==='order'?'foreign':record().orderId,assignedDriver:{id:invalid==='actor'?'other':'synthetic-user'}}}),post:async()=>{posts++;throw Error('synthetic timeout');}}},'./auth':{authContext:()=>record().context,authEpoch:()=> '1',getUser:async()=>({id:'synthetic-user',permissionCodes:invalid==='permission'?[]:['shipment.update']})},'./proof-intent':core});
+    const adapter=load('lib/proof-storage.ts',{'expo-file-system/legacy':native,'expo-secure-store':{getItemAsync:async k=>secure.get(k),setItemAsync:async(k,v)=>secure.set(k,v)},'react-native':{Platform:{OS:'android'}},'./api':{api:{get:async url=>url.endsWith('proof-submission-capability')?{data:{contract:invalid==='capability'?'legacy':'proof-submission-v1'}}:({data:{orderId:invalid==='order'?'foreign':record().orderId,proofStages:['actor','permission'].includes(invalid)?[]:['delivery']}}),post:async()=>{posts++;throw Error('synthetic timeout');}}},'./auth':{authContext:()=>record().context,authEpoch:()=> '1',getUser:async()=>({id:'synthetic-user',permissionCodes:invalid==='permission'?[]:['shipment.update']})},'./proof-intent':core});
     const uri=await adapter.persistProofPng(png().toString('base64'),'1');
     const original=global.FormData;global.FormData=class {append(){}};
     try {

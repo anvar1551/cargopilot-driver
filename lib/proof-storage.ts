@@ -50,11 +50,10 @@ export const proofQueue = createProofQueue({
   write: async records => { const ownedKey = key(); await SecureStore.setItemAsync(ownedKey, JSON.stringify(records)); },
   verifyFile: verifyProofFile,
   authorize: async (record, epoch) => {
-    const user = await getUser();
-    if (!user?.permissionCodes?.includes("shipment.update") || epoch !== authEpoch()) throw Error("Proof permission required");
-    const response = await api.get(`/api/orders/${encodeURIComponent(record.orderId)}`, { _sessionEpoch: epoch } as any);
-    const order = response.data?.order ?? response.data;
-    if (order?.id !== record.orderId || (order?.assignedDriver?.id ?? order?.assignedDriverId) !== user.id) throw Error("Assigned order required");
+    await getUser();
+    if (epoch !== authEpoch() || record.context !== authContext()) throw Error("Proof context changed");
+    const response = await api.get(`/api/orders/${encodeURIComponent(record.orderId)}/driver-work`, { _sessionEpoch: epoch } as any);
+    if (response.data?.orderId !== record.orderId || !response.data?.proofStages?.includes(record.stage)) throw Error("Current restricted proof stage required");
     const capability = await api.get(`/api/orders/${encodeURIComponent(record.orderId)}/proof-submission-capability`, { _sessionEpoch: epoch } as any);
     if (capability.data?.contract !== "proof-submission-v1") throw Error("Durable proof backend required");
     // Current parent read authorization is server-owned; POST rechecks update scope before reading multipart or storage effects.

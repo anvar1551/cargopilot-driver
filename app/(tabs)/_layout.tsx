@@ -60,7 +60,7 @@ export default function TabsLayout() {
         <Tabs.Screen
           name="index"
           options={{
-            title: t("tabs.home"),
+            title: "My work",
             tabBarIcon: ({ color, size, focused }) => (
               <Ionicons
                 name={focused ? "home" : "home-outline"}
@@ -80,7 +80,8 @@ export default function TabsLayout() {
             },
           }}
           options={{
-            title: t("tabs.orders"),
+            title: "My work",
+            href: null,
             tabBarIcon: ({ color, size, focused }) => (
               <Ionicons
                 name={focused ? "list" : "list-outline"}

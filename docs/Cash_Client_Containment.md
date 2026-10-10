@@ -1,3 +1,5 @@
+> Historical cash adapter baseline. My work does not expose the legacy collection adapter as a working DOM-06 action: it lacks the current obligation/offer/accept contract. Saved context-bound cash intents are preserved. Native Service Cash integration is a separate unavailable workflow; see [My_Work_Integration.md](My_Work_Integration.md).
+
 # Driver cash containment
 
 Backend authority: c648e430ef54cfc2f96bbe82fc56681b3085ab92; cash migration must be applied separately. Driver baseline a8667f8be8e271865a6677a4c3e359659be2fcd7. No driver AGENTS.md was present. The backend security architecture supplies the reviewed cash contract.
