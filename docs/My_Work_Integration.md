@@ -1,3 +1,16 @@
+# Current reliability correction - 2026-10-11
+
+| Capability | Current contract | Limitation |
+| --- | --- | --- |
+| Initial pickup | v2 original operationId/body; matching order/operation/Tracking receipt; explicit unchanged retry | Backend migration/deployment precedes driver; historical retry requires original current assignment and eligibility |
+| Legacy status intents | v1 prepared/attempted records preserved/quarantined | No inferred confirmation or automatic upgrade; reconciliation unavailable |
+| Local history | 20 active records (19 terminal plus unresolved while preparing); verified context/operation archives before pruning | No automatic deletion; actual device space/retention/export unverified |
+| Custody/proof/session/cash | Existing immutable contracts preserved | Native cash and legacy proof containment unchanged |
+
+27 focused client cases pass, including 150 sequential actions and 105 through the actual adapter with mocked SecureStore; immutable retry, storage/archive failure, restart, context and late responses. Final no-emit/focused lint pass. Mock evidence does not prove physical device/SecureStore, native rendering or S3.
+
+Backend: 9 distinct new actual HTTP/PostgreSQL cases plus 1 setup regression; 67 affected mocked cases; schema/client/no-emit. Exact runs and owned cleanup: backend docs/security/Driver_Pickup_Reliability.md. Unchanged custody/proof/socket/concurrency evidence reused, not rerun. Next: explicitly owned native/device acceptance. No web frontend, financial authority, dependencies or providers changed. Older plan below is historical.
+
 # Driver My work — bounded integration plan
 
 Starting driver HEAD: b7040eadf47850fa6f8392a45c6b7370c03125da (main).

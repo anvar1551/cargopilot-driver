@@ -74,7 +74,7 @@ function Workspace({ orderId, scan, initialSearch }: { orderId?: string; scan: b
   const create = async (action: string) => {
     if (!source || !storageReady || !current() || !context) return;
     const operationId = newWorkId(), status = ["pickup_in_progress", "picked_up"].includes(action);
-    const body: Record<string, unknown> = status ? { orderId, status: action } : {
+    const body: Record<string, unknown> = status ? { operationId, orderId, status: action } : {
       operationId, action, expectedUpdatedAt: source.updatedAt, expectedEventId: source.custody?.id ?? null, parcelIds: [...source.parcelIds].sort(),
     };
     if (action === "pickup-offer") {
@@ -106,7 +106,7 @@ function Workspace({ orderId, scan, initialSearch }: { orderId?: string; scan: b
       <Text style={[styles.heading, text]}>Saved {unresolved.state === "prepared" ? "unsent" : "unconfirmed"} action</Text>
       <Text style={text}>{unresolved.orderNumber} · {labels[unresolved.action] ?? words(unresolved.action)}</Text>
       <Text style={muted}>The original target, complete parcels, expected state and operation identity remain unchanged across reload. Current selectors cannot retarget this request.</Text>
-      {unresolved.mode === "status" && unresolved.state === "attempted" ? <Text style={text}>Pickup status has no durable retry receipt. Do not resend: inspect current state and reconcile the uncertain response before another action.</Text> :
+      {unresolved.mode === "status" && unresolved.version !== 2 ? <Text style={text}>This legacy pickup request has no durable server receipt contract. It remains quarantined; do not resend or infer confirmation from current status.</Text> :
         <Button label={unresolved.state === "prepared" ? "Send saved original action" : "Explicitly retry unchanged saved action"} disabled={busy || !storageReady} onPress={() => { void run(() => workIntents.send(unresolved.operationId, true)); }} />}
     </View>}
     {!orderId ? <>
@@ -172,7 +172,7 @@ function Workspace({ orderId, scan, initialSearch }: { orderId?: string; scan: b
     </>}
     {records.filter(r => r.state === "confirmed" || r.state === "rejected").slice(-3).reverse().map(r => <View key={r.operationId} style={panel}>
       <Text style={[styles.heading, text]}>{r.state === "confirmed" ? "Confirmed historical action" : "Rejected action — retained, not replayed"}</Text><Text style={text}>{r.orderNumber} · {labels[r.action] ?? words(r.action)}</Text>
-      {r.state === "confirmed" && r.mode === "custody" && <Button label="Verify original receipt with an unchanged retry" disabled={busy || !!unresolved || !storageReady} onPress={() => { void run(() => workIntents.send(r.operationId, true)); }} />}
+      {r.state === "confirmed" && (r.mode === "custody" || r.version === 2) && <Button label="Verify original receipt with an unchanged retry" disabled={busy || !!unresolved || !storageReady} onPress={() => { void run(() => workIntents.send(r.operationId, true)); }} />}
     </View>)}
     <View style={panel}><Text style={[styles.heading, text]}>Service Cash is separate</Text>
       <Text style={muted}>Cash requires independently accepted supplemental authority and its own obligation/transfer contract. Native cash action integration is not part of My work. Existing saved cash and legacy unbound proof records are retained and never replayed here.</Text>

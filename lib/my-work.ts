@@ -17,7 +17,7 @@ export async function readWorkIntents(): Promise<WorkIntent[]> {
   await getUser(); const context = authContext(), epoch = authEpoch(); if (!context) throw Error("Selected login required");
   const rows = JSON.parse(await SecureStore.getItemAsync(key(context)) || "[]");
   if (context !== authContext() || epoch !== authEpoch()) throw Error("Selected session changed");
-  if (!Array.isArray(rows) || rows.length > 100 || rows.some(r => r.version !== 1 || r.context !== context || !["prepared", "attempted", "rejected", "confirmed"].includes(r.state))) throw Error("Saved work requires reconciliation");
+  if (!Array.isArray(rows) || rows.some(r => ![1, 2].includes(r.version) || r.context !== context || !["prepared", "attempted", "rejected", "confirmed"].includes(r.state))) throw Error("Saved work requires reconciliation");
   return rows;
 }
 export function newWorkId() {
@@ -27,6 +27,14 @@ export function newWorkId() {
   return id;
 }
 export const workIntents = createWorkIntents({ context: authContext, epoch: authEpoch, read: readWorkIntents,
+  archive: async record => {
+    if (authContext() !== record.context) throw Error("Selected session changed");
+    const archiveKey = key(record.context) + ".archive." + record.operationId;
+    const original = JSON.stringify(record), saved = await SecureStore.getItemAsync(archiveKey);
+    if (saved && saved !== original) throw Error("Archived identity conflict; sending disabled");
+    if (!saved) await SecureStore.setItemAsync(archiveKey, original);
+    if (await SecureStore.getItemAsync(archiveKey) !== original) throw Error("History archive not confirmed; sending disabled");
+  },
   write: async rows => { const context = authContext(); if (!context) throw Error("Selected login required"); await SecureStore.setItemAsync(key(context), JSON.stringify(rows)); },
   send: async (record, epoch) => {
     const { data } = await api.post(record.mode === "custody" ? `/api/orders/${encodeURIComponent(record.orderId)}/custody` : "/api/orders/driver-status", record.body, { _sessionEpoch: epoch, workContext: record.context } as any);
